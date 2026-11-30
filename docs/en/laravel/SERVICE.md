@@ -123,15 +123,16 @@ $snapshot = (new InvestorSnapshotBuilder())->build($investor);
 
 ## Concurrency Control (Locks)
 
-Choose the lock by what you need to protect.
+When you use a lock, choose it by what you need to protect.
 
 | What to protect | What to use |
 | --- | --- |
 | A process that reads an existing row, decides based on its content, then writes (e.g., check the state, then update or delete) | A row lock (`SELECT ... FOR UPDATE`) |
 | A process for which no row exists yet, or a whole unit of work spanning several rows or tables that must run one at a time | `Cache::lock()` |
 
-- **[Required]** A process that decides based on a row's content and then writes must lock that row and reload it inside a transaction before deciding. Do not decide on a value read without a lock (another transaction can commit between the decision and the write).
-- **[Required]** For row locks, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. (Projects that do not use this package are out of scope.)
+- **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "3. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
+- **[Recommended]** A process that decides based on a row's content and then writes should lock that row and reload it inside a transaction before deciding (when deciding on a value read without a lock, another transaction can commit between the decision and the write).
+- **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. (Projects that do not use this package are out of scope.)
 - **[Required]** When locking several rows, lock them in the same order in every process (to prevent deadlocks).
 - **[Required]** Do not make `Cache::lock()` the last line of defense for data correctness. It is released when its lifetime expires and is not tied to the transaction. Make a database constraint (such as a unique constraint) or a row lock the last line of defense, and put `Cache::lock()` on top of it.
 - **[Required]** Use `Cache::lock()` as follows.
@@ -140,10 +141,9 @@ Choose the lock by what you need to protect.
   - Acquire the lock outside the transaction and release it after the commit.
   - Decide what happens when the lock cannot be acquired (how long to wait, or reject at once), and make the reason visible to the user.
 - **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
-- **[Recommended]** Put lock acquisition and the transaction in the coordinator (the control side), and separate them from the decisions and saving done inside (the content) as different methods (see "3. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)).
 
 ```php
-// ❌ Bad: decides on a state read without a lock (another process can finalize after the check)
+// ❌ Bad: the decision and the save are written directly inside the transaction closure, and it decides on a state read without a lock (another process can finalize after the check)
 DB::transaction(function () use ($closing): void {
     $closing = Closing::query()->findOrFail($closing->id);
     if ($closing->isFinalized()) {
@@ -152,7 +152,7 @@ DB::transaction(function () use ($closing): void {
     $closing->rows()->delete();
 });
 
-// ✅ Good: lock the row, reload it, then decide
+// ✅ Good: control (transaction and lock) is separated from content (deleteRows); lock the row, reload it, then decide
 DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
     $this->deleteRows($locked); // the decision is made inside the model's dedicated method
 }));
