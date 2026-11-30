@@ -56,10 +56,13 @@ function createClosing(year, now):
 function build(year, rows, now):               // ループ：対象を回して、1件分のメソッドを呼ぶだけ
     closing = Closing(year, now)
     for row in rows:
-        closing.add(buildRow(row))
+        closingRow = buildRow(row)
+        if closingRow is not null:
+            closing.add(closingRow)
     return closing
 
-function buildRow(row):                        // 1件分：DB なしでユニットテストする
+function buildRow(row):                        // 1件分：DB なしでユニットテストする。対象にしない行は null を返す
+    if row.investor is null: return null       // 判断は、1件分の処理の中に置く（上の悪い例と同じ条件）
     paidOn = row.paidAt ?? row.scheduledAt
     return ClosingRow(row.id, paidOn, row.amount)
 ```

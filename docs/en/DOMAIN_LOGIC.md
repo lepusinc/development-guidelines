@@ -56,10 +56,13 @@ Loops, asynchronous processing, transactions, and exception handling are mechani
 function build(year, rows, now):               // loop: iterates and calls the per-item method
     closing = Closing(year, now)
     for row in rows:
-        closing.add(buildRow(row))
+        closingRow = buildRow(row)
+        if closingRow is not null:
+            closing.add(closingRow)
     return closing
 
-function buildRow(row):                        // per item: unit-tested without a DB
+function buildRow(row):                        // per item: unit-tested without a DB; returns null for a row to skip
+    if row.investor is null: return null       // the decision lives in the per-item work (same condition as the bad example above)
     paidOn = row.paidAt ?? row.scheduledAt
     return ClosingRow(row.id, paidOn, row.amount)
 ```

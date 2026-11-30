@@ -138,7 +138,7 @@ When you use a lock, choose it by what you need to protect.
 - **[Required]** Use `Cache::lock()` as follows.
   - Use a store shared by all application servers (the `file` store is per server).
   - Make the lifetime comfortably longer than the time the process takes.
-  - Acquire the lock outside the transaction and release it after the commit.
+  - Acquire the lock outside the transaction and release it after the commit. Call the code that takes the lock from a place that is not inside any transaction (the outermost part of the coordinator). When it is called from inside an outer transaction, the inner `DB::transaction()` does not commit, and the lock is released before the outer commit. When an outer transaction is needed, the caller that owns that outer transaction takes the lock.
   - Decide what happens when the lock cannot be acquired (how long to wait, or reject at once), and make the reason visible to the user.
 - **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
 
@@ -158,6 +158,7 @@ DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $loc
 }));
 
 // ✅ Good: for "create" (no row yet), a unique constraint is the last line of defense, and Cache::lock() guards the whole process
+// Call this method from a place that is not inside any transaction (inside an outer transaction, the lock would be released before the commit)
 $lock = Cache::store('database')->lock('closing:create', 600);
 if (! $lock->get()) {
     return CreateResult::inProgress(); // reject without waiting
