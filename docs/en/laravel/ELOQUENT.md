@@ -79,6 +79,7 @@ ParentModel::query()
   - Removing an attribute from `$fillable` does not prevent assignments like `$model->status = ...`. Do not assign state-related attributes from outside the model (services, controllers, etc.).
   - Accept values that accompany a state change (e.g. `requested_at`) as arguments of the dedicated state-transition method.
   - Do not bypass this protection to write state-related attributes with `forceFill()`, `unguard()`, the query builder's `insert()`, or similar. Even when a record must start in a later state, as in data migration or test data creation, create it first and then call the dedicated methods in order to reach that state.
+  - When the current preconditions would reject a past transition (for example, in a data migration, a condition that held at the time no longer holds), a dedicated method for restoring a past state may be placed on the model. That method validates the state and values it receives. Even in this case, writing from outside with `forceFill()` and the like is not permitted.
   - When a query builder bulk update (`update()`) changes state-related columns, encapsulate it inside a dedicated method of the model, custom collection, or Builder. Bulk updates do not fire model events (`updating` / `updated`, etc.), so Observer side effects ([7. Model Events](#7-model-events)) and audit logs are not executed. For state changes that need them, do not use a bulk update; change each model through its dedicated method.
 
 ```php
