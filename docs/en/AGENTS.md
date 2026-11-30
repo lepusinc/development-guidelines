@@ -14,6 +14,7 @@ This repository contains the engineering team's documentation standards, review 
 | [Issues](./ISSUE.md) | Issue types, system impact scope labeling |
 | [Dependencies Guidelines](./DEPENDENCIES_GUIDELINES.md) | Evaluating and selecting third-party packages |
 | [Domain Model (Entities)](./DOMAIN_MODEL.md) | Entity state and lifecycle — state changes only through dedicated methods |
+| [Domain Logic (Load, Process, Save)](./DOMAIN_LOGIC.md) | Separate I/O from logic and control mechanisms from the work they run — logic is unit-tested without I/O |
 | [Laravel Guidelines](./laravel/AGENTS.md) | Laravel-specific rules — only when the target project uses Laravel |
 | [Testing Guidelines](./testing/AGENTS.md) | Unit/feature test scope, validation testing responsibility |
 

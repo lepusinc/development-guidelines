@@ -56,3 +56,115 @@ Why:
 
 - A `->get()` version and a `->paginate()` version differ only in what is called after the query is built — the query-building logic itself is identical. Duplicating this as separate methods means every time a condition is added or changed, both methods must be updated in sync, which is a breeding ground for bugs where only one of them gets fixed.
 - Whether pagination is needed, and at what page size (`per_page`), is inherently a concern of the request (the screen or API use case), not a concern of the repository/service layer, whose responsibility is data retrieval logic. To avoid mixing layer responsibilities, this decision is left to the caller.
+
+## Load, Process, Save
+
+The general principle is in [Domain Logic (Load, Process, Save)](../DOMAIN_LOGIC.md). In Laravel, apply it as follows.
+
+- **[Required]** Place each role as follows.
+  - Load: put query building in Builder methods ([Eloquent Model](./ELOQUENT.md), "2. Query Builder") or in a repository. Return the built query as a `Builder`, and let the connector execute it (`get()`, `lazy()`, `paginate()`, etc.), as in "Fetching Query Results" above.
+  - Process: put logic that is fully contained within one model's data in a method of that model. Put logic that is fully contained within a collection's models in a custom collection ([Eloquent Model](./ELOQUENT.md), "3. Collections"). Put everything else (for example, building a result from several kinds of data) in a class that does not run queries.
+  - Save: a class dedicated to saving. Change state columns through the model's dedicated methods before saving. Do not write state columns directly with `forceFill()` or similar ([Eloquent Model](./ELOQUENT.md), "4. Responsibility & Design").
+  - Connector (the control side): the service class called from the controller, the command, or the job. It connects the three roles and owns `DB::transaction()`, locks, `event()`, and loops. Do not put logic in it.
+- **[Mandatory]** Do not call `Model::query()`, relation queries (`$model->children()->...`), `DB::`, `config()`, or settings helpers inside "process". Pass loaded models, collections, and values as arguments. Reading a relation as a property (`$model->children`) is allowed. "Process" does not depend on whether the relation was loaded in advance (use `with()` on the query-building side to prevent N+1, following [Eloquent Model](./ELOQUENT.md), "6. Performance").
+- **[Required]** In unit tests of "process", set all the data it reads on the models before calling it (attributes, and relations via `setRelation()`), so that the test runs without DB access. Do not let the test depend on lazy loading.
+- **[Required]** Do not call `now()` inside "process". Receive the time as an argument.
+
+```php
+// ❌ Wrong: the chunk closure runs queries, decides, and builds DTOs all at once
+Investor::query()->completed()->chunkById(100, function ($investors) use (&$reports, $query) {
+    $groups = (clone $query)->whereIn('investor_id', $investors->pluck('id'))->get()->groupBy('investor_id');
+    foreach ($investors as $investor) {
+        $rows = $groups->get($investor->id, collect());
+        $prefix = $investor->isJuristic() ? 'rep_' : '';           // decision
+        $reports[] = new InvestorSnapshot(
+            name: InvestorHelper::fullName($investor),
+            dividend_amount: (int) $rows->sum('distribution_amount'), // calculation
+            post: $investor->getAttribute($prefix . 'post'),
+        );
+    }
+});
+
+// ✅ Correct: load returns data, process builds the result, save writes it
+final class CreateClosing // connector (the control side)
+{
+    public function create(int $year, CarbonImmutable $now): Closing
+    {
+        return DB::transaction(function () use ($year, $now): Closing {
+            $issuer   = $this->settings->issuer();               // load
+            $snapshot = new ClosingSnapshot($year, $issuer, $now);
+            $investors = Investor::query()->issuedFor($year)->with('distributions'); // load: build the query with Builder methods
+            foreach ($investors->lazy() as $investor) {           // the connector executes the query and iterates
+                $snapshot->add($this->builder->build($investor));  // process: no queries inside
+            }
+
+            return $this->saver->save($snapshot);                // save
+        });
+    }
+}
+
+// The process class can be unit-tested without a DB
+final class InvestorSnapshotBuilder
+{
+    public function build(Investor $investor): InvestorSnapshot
+    {
+        // Uses only $investor and $investor->distributions
+    }
+}
+
+// Unit test: set the data the process reads, then call it (no DB access)
+$investor = new Investor(['juristic_type' => 'juristic', 'rep_post' => '100-0001']);
+$investor->setRelation('distributions', new Collection([
+    new Distribution(['distribution_amount' => 1000, 'tax_amount' => 204]),
+]));
+
+$snapshot = (new InvestorSnapshotBuilder())->build($investor);
+```
+
+## Concurrency Control (Locks)
+
+Choose the lock by what you need to protect.
+
+| What to protect | What to use |
+| --- | --- |
+| A process that reads an existing row, decides based on its content, then writes (e.g., check the state, then update or delete) | A row lock (`SELECT ... FOR UPDATE`) |
+| A process for which no row exists yet, or a whole unit of work spanning several rows or tables that must run one at a time | `Cache::lock()` |
+
+- **[Required]** A process that decides based on a row's content and then writes must lock that row and reload it inside a transaction before deciding. Do not decide on a value read without a lock (another transaction can commit between the decision and the write).
+- **[Required]** For row locks, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. (Projects that do not use this package are out of scope.)
+- **[Required]** When locking several rows, lock them in the same order in every process (to prevent deadlocks).
+- **[Required]** Do not make `Cache::lock()` the last line of defense for data correctness. It is released when its lifetime expires and is not tied to the transaction. Make a database constraint (such as a unique constraint) or a row lock the last line of defense, and put `Cache::lock()` on top of it.
+- **[Required]** Use `Cache::lock()` as follows.
+  - Use a store shared by all application servers (the `file` store is per server).
+  - Make the lifetime comfortably longer than the time the process takes.
+  - Acquire the lock outside the transaction and release it after the commit.
+  - Decide what happens when the lock cannot be acquired (how long to wait, or reject at once), and make the reason visible to the user.
+- **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
+- **[Recommended]** Put lock acquisition and the transaction in the coordinator (the control side), and separate them from the decisions and saving done inside (the content) as different methods (see "3. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)).
+
+```php
+// ❌ Bad: decides on a state read without a lock (another process can finalize after the check)
+DB::transaction(function () use ($closing): void {
+    $closing = Closing::query()->findOrFail($closing->id);
+    if ($closing->isFinalized()) {
+        throw new ClosingNotEditableException($closing);
+    }
+    $closing->rows()->delete();
+});
+
+// ✅ Good: lock the row, reload it, then decide
+DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
+    $this->deleteRows($locked); // the decision is made inside the model's dedicated method
+}));
+
+// ✅ Good: for "create" (no row yet), a unique constraint is the last line of defense, and Cache::lock() guards the whole process
+$lock = Cache::store('database')->lock('closing:create', 600);
+if (! $lock->get()) {
+    return CreateResult::inProgress(); // reject without waiting
+}
+try {
+    return DB::transaction(fn () => $this->createClosing($year)); // year has a unique constraint
+} finally {
+    $lock->release(); // release after the commit
+}
+```

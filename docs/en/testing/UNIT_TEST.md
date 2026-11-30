@@ -10,6 +10,7 @@
 ## Topic Guidelines
 
 - [Validation Testing](./VALIDATION.md)
+- [Testing Domain Logic](../DOMAIN_LOGIC.md#4-testing) (separate I/O from logic and test the logic without I/O)
 
 ## Format & Parsing Tests
 
