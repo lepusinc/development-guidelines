@@ -4,7 +4,8 @@ This document defines guidelines for designing and implementing Eloquent models 
 
 ## 1. Type Safety
 
-- **[Required]** For values stored as specific strings in DB columns, such as `type` or `status`, create a dedicated Enum and configure a cast.
+- **[Mandatory]** For values stored as specific strings in DB columns, such as `type` or `status`, create a dedicated Enum and configure a cast. The model holds the value as the Enum (do not compare or pass it around as a raw string).
+  - Applies to newly created models and columns. Do not fix existing code that does not meet this rule in the same PR as a feature change; fix it in a separate PR as a refactoring that does not change behavior.
 
 ## 2. Query Builder
 
