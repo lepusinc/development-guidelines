@@ -1,0 +1,85 @@
+# Domain Logic (Load, Process, Save)
+
+This document defines framework-independent guidelines for structuring business logic. Separate I/O (loading and saving data) from the logic you write (processing data), so that the logic can be unit-tested without I/O. How to apply them in Laravel is in [Service](./laravel/SERVICE.md). Rules for testing are in [Unit Test Guidelines](./testing/UNIT_TEST.md).
+
+## 1. Scope
+
+- **[Required]** Apply these rules to newly written code.
+- **[Required]** Do not restructure existing code to follow these rules in the same PR as a feature change. Fix it in a separate PR, as a refactoring that does not change behavior.
+- **[Required]** When adding a feature to an existing method, write the added logic in a form that follows these rules (a separate method or class that uses no I/O) and call it from the existing method. Do not re-split the roles of the existing part in the same PR.
+- These rules apply when the logic decides, builds, or calculates something based on the loaded data. Logic that only loads data and writes it as is has no "process" role, so these rules do not apply to it.
+
+## 2. Separate I/O from Logic
+
+When I/O (DB reads and writes, settings, external APIs, files, sending mail, etc.) and logic (decisions, building, calculation) are mixed in one method, the logic cannot be tested without I/O. It also cannot be reused when only the data source differs (for example, a screen and a data migration that must produce the same result). Therefore, split business logic into the following three roles.
+
+| Role | Responsibility | Must not do |
+| --- | --- | --- |
+| Load (input) | Fetch data from the DB, settings, or external services, and return it | Decide, build, or calculate |
+| Process (logic) | Build the result from its arguments only | Read from or write to the DB, settings, or external services |
+| Save (output) | Write the given result | Decide what to write |
+
+- **[Mandatory]** Split business logic into three roles: load, process, and save. Do not mix them within a single method or closure.
+- **[Mandatory]** "Process" builds its result from its arguments only. Do not read the DB, settings, or external APIs from inside it. The caller loads the required data first and passes it as arguments or properties.
+- **[Mandatory]** "Process" performs no output I/O (it does not write to the DB, files, or external services). Express the result as a return value (a value object, a DTO, a list of changes, etc.) or by calling the dedicated methods of the entities it received as arguments. How to change an entity's state follows [Domain Model (Entities)](./DOMAIN_MODEL.md).
+- **[Required]** Do not obtain the current time or random values inside "process". The caller passes them as arguments.
+- **[Required]** "Load" only fetches data. Put the decisions, building, and calculation on the fetched data in "process". (Filtering and aggregation that can only be done efficiently in the DB may stay in "load".)
+- **[Required]** "Save" only writes the result it is given. Put the decision about what to write in "process". Do not set an entity's state columns directly inside "save" (save the entity after its state was changed through its dedicated methods; see [Domain Model (Entities)](./DOMAIN_MODEL.md)).
+- **[Required]** If the roles cannot be separated, revise the implementation, not the way the test is written.
+
+```text
+// Bad: one method loads, decides, and saves
+function createClosing(year):
+    for row in db.query("... where year = ?", year):      // load
+        if row.investor is null: continue                  // decide
+        paidOn = row.paidAt ?? row.scheduledAt             // decide
+        db.insert("closing_rows", {..., paidOn})           // save
+
+// Good: each role is separate; the caller only connects them
+function createClosing(year, now):
+    rows    = loader.rowsFor(year)             // load: returns data only
+    closing = builder.build(year, rows, now)   // process: arguments in, result out
+    saver.save(closing)                        // save: writes what it is given
+```
+
+## 3. Separate Control Mechanisms from the Work They Run
+
+Loops, asynchronous processing, transactions, and exception handling are mechanisms for running work. When logic is written directly inside a mechanism, the logic cannot be taken out and tested on its own. Therefore, separate the mechanism from the work it runs.
+
+- **[Required]** Loops: move the work for one item into a separate method. The loop side only iterates over the targets and calls that method. This also applies when loading data in pieces (chunks, cursors): do not write the per-item work directly inside the loading loop.
+- **[Recommended]** Write the condition that selects the loop's targets as a method that takes one item and only returns a boolean, and pass that method to the collection's filter. Do not write the "skip" decision inside the loop or inside the per-item work.
+  - This form is for the case where whether each item is a target does not depend on the other items.
+  - When the result of processing an earlier item changes whether a later item is eligible (a remaining balance that decreases, stopping when a limit is reached, etc.), do not select the targets with a filter before the loop. Write a method that takes the running state (such as the remaining balance) and one item and returns that item's result and the next state, and have the loop side only call it in order and pass the state along.
+  - When the remaining items no longer need to be processed (a limit was reached, etc.), that method returns "stop here" together with the result. The loop side only stops when it sees it (it does not keep reading the rest). The decision whether to stop lives in that method.
+- **[Required]** Asynchronous processing: separate receiving, retrying, and failure handling of queues and jobs from the actual work.
+- **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it.
+- **[Required]** Exception handling: when an exception needs to be caught, separate the part that catches it and decides whether to continue or stop from the work that may throw. Under which conditions the work throws is part of the work's specification. When catching is permitted, and where logging and responses belong, follow the framework-specific guidelines (for Laravel, [Exception Handling / Logging](./laravel/EXCEPTION_HANDLING.md)).
+- **[Required]** Do not put logic on the control side.
+- **[Required]** Make the work (including per-item work) callable from unit tests: do not make it `private`, or move it to a separate class.
+
+```text
+// Good: the loop, the target check, and the per-item work are separate methods
+function build(year, rows, now):               // loop: selects the targets, iterates, and calls the per-item method
+    closing = Closing(year, now)
+    for row in rows.filter(isTarget):          // pass the check method itself to the filter
+        closing.add(buildRow(row))
+    return closing
+
+function isTarget(row):                        // target check: takes one item and returns a boolean; unit-tested without a DB
+    return row.investor is not null            // same condition as the bad example above
+
+function buildRow(row):                        // per item: unit-tested without a DB
+    paidOn = row.paidAt ?? row.scheduledAt
+    return ClosingRow(row.id, paidOn, row.amount)
+```
+
+## 4. Testing
+
+Aim tests at the logic you wrote.
+
+- **[Required]** Cover the branches and boundary values of "process" (including per-item work) with unit tests that do not use I/O. The [Unit Test Guidelines](./testing/UNIT_TEST.md) only recommend minimizing dependencies on out-of-process resources; for tests of "process", not using I/O is required.
+- **[Required]** In unit tests of "process", set all the data it reads on its arguments before calling it. Do not let the test fetch missing data from the DB.
+- **[Required]** Do not create DB records to verify the branches of "process".
+- **[Required]** When "load" or "save" has conditions you wrote yourself (search conditions, locks, bulk-update conditions, etc.), they are your own logic. Verify them with tests that use the real thing (a DB, etc.).
+- **[Recommended]** Do not test parts that only call an already-tested library (ORM saves, HTTP clients, etc.). Such tests only duplicate the library's own tests.
+- **[Required]** Verify the control side (loops, asynchronous processing, transactions, exception handling) and the overall flow with feature tests or similar.

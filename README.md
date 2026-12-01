@@ -31,6 +31,7 @@ It defines our principles for code review, pull requests, testing, and collabora
   - [Ongoing Review](docs/en/DEPENDENCIES_GUIDELINES.md#7-ongoing-review)
   - [Exception Rules](docs/en/DEPENDENCIES_GUIDELINES.md#8-exception-rules)
 - [Domain Model (Entities)](docs/en/DOMAIN_MODEL.md)
+- [Domain Logic (Load, Process, Save)](docs/en/DOMAIN_LOGIC.md)
 
 ### Pull request templates
 

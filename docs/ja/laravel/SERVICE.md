@@ -56,3 +56,117 @@ $items = $query->paginate($perPage); // または $query->get();
 
 - `->get()` 版と `->paginate()` 版は実質的に「クエリを組み立てた後に何を呼ぶか」だけが違い、クエリ構築ロジック自体は同一。これを別メソッドとして重複させると、条件を追加・変更する際に両方のメソッドを同期して直す必要が生じ、片方だけ直し忘れるバグの温床になる。
 - ページネーションの要否・件数（`per_page`）は本質的にリクエスト（画面や API の用途）に紐づく関心事であり、データ取得ロジックを持つリポジトリ/サービス層の関心事ではない。レイヤーの責務を混ぜないために、呼び出し側に判断を委ねる。
+
+## 読み込み・処理・保存
+
+汎用の考え方は [ドメインロジック（読み込み・処理・保存）](../DOMAIN_LOGIC.md) にあります。Laravel では、次のように当てはめます。
+
+- **[要修正]** それぞれの役割を、次の場所に置く。
+  - 読み込み：クエリの組み立ては、Builder のメソッド（[Eloquent モデル](./ELOQUENT.md) の「2. クエリビルダー」）か、リポジトリに置く。組み立てたクエリは `Builder` のまま返し、実行（`get()`、`lazy()`、`paginate()` など）は、つなぐ役が行う（上の「クエリの取得方法」と同じ）。
+  - 処理：1つのモデルのデータだけで完結するロジックは、そのモデルのメソッドに置く。コレクションの中のモデルだけで完結するロジックは、独自コレクションに置く（[Eloquent モデル](./ELOQUENT.md) の「3. コレクション」）。それ以外（複数の種類のデータから結果を組み立てるなど）は、クエリを実行しないクラスに置く。
+  - 保存：保存のためのクラス。状態の列は、モデルの専用のメソッドで変えてから保存する。`forceFill()` などで、状態の列を直接書かない（[Eloquent モデル](./ELOQUENT.md) の「4. 責務と設計」）。
+  - つなぐ役（制御の側）：コントローラーやコマンド、ジョブから呼ばれるサービスクラス。3つの役割をつなぎ、`DB::transaction()`、ロック、`event()`、ループを受け持つ。ロジックは持たせない。
+- **[厳守]** 「処理」の中で、`Model::query()`、リレーションのクエリ（`$model->children()->...`）、`DB::`、`config()`、設定のヘルパーを呼ばない。読み込んだモデル、コレクション、値を引数で渡す。リレーションをプロパティとして読むこと（`$model->children`）は構わない。「処理」は、リレーションが先に読み込まれているかどうかに依存しない（N+1 を防ぐための `with()` は、[Eloquent モデル](./ELOQUENT.md) の「6. パフォーマンス」に従い、クエリを組み立てる側で行う）。
+- **[要修正]** 「処理」のユニットテストでは、処理が読むデータ（属性と、`setRelation()` で設定するリレーション）を、呼び出す前にすべてモデルに設定する。DB にアクセスせずにテストが動くようにする。テストを遅延読み込みに頼らせない。
+- **[要修正]** 「処理」の中で `now()` を呼ばない。時刻は引数で受け取る。
+
+```php
+// ❌ 誤った実装：チャンクのクロージャの中で、クエリの実行・判断・DTO の組み立てをまとめて行っている
+Investor::query()->completed()->chunkById(100, function ($investors) use (&$reports, $query) {
+    $groups = (clone $query)->whereIn('investor_id', $investors->pluck('id'))->get()->groupBy('investor_id');
+    foreach ($investors as $investor) {
+        $rows = $groups->get($investor->id, collect());
+        $prefix = $investor->isJuristic() ? 'rep_' : '';           // 判断
+        $reports[] = new InvestorSnapshot(
+            name: InvestorHelper::fullName($investor),
+            dividend_amount: (int) $rows->sum('distribution_amount'), // 計算
+            post: $investor->getAttribute($prefix . 'post'),
+        );
+    }
+});
+
+// ✅ 正しい実装：読み込みはデータを返し、処理が結果を作り、保存が書く
+final class CreateClosing // つなぐ役（制御の側）
+{
+    public function create(int $year, CarbonImmutable $now): Closing
+    {
+        return DB::transaction(function () use ($year, $now): Closing {
+            $issuer   = $this->settings->issuer();               // 読み込み
+            $snapshot = new ClosingSnapshot($year, $issuer, $now);
+            $investors = Investor::query()->issuedFor($year)->with('distributions'); // 読み込み：Builder のメソッドでクエリを組み立てる
+            foreach ($investors->lazy() as $investor) {           // つなぐ役がクエリを実行して、対象を回す
+                $snapshot->add($this->builder->build($investor));  // 処理：中でクエリを実行しない
+            }
+
+            return $this->saver->save($snapshot);                // 保存
+        });
+    }
+}
+
+// 処理のクラスは、DB なしでユニットテストできる
+final class InvestorSnapshotBuilder
+{
+    public function build(Investor $investor): InvestorSnapshot
+    {
+        // $investor と $investor->distributions だけを使う
+    }
+}
+
+// ユニットテスト：処理が読むデータを設定してから呼ぶ（DB にアクセスしない）
+$investor = new Investor(['juristic_type' => 'juristic', 'rep_post' => '100-0001']);
+$investor->setRelation('distributions', new Collection([
+    new Distribution(['distribution_amount' => 1000, 'tax_amount' => 204]),
+]));
+
+$snapshot = (new InvestorSnapshotBuilder())->build($investor);
+```
+
+## 排他制御（ロック）
+
+同時に実行されると困る処理にロックを使うときは、守る対象に合わせてロックを選びます。
+
+| 守る対象 | 使うもの |
+| --- | --- |
+| すでにある行を読み、その内容で判断してから書く処理（状態を確かめてから、更新・削除する、など） | 行のロック（`SELECT ... FOR UPDATE`） |
+| 行がまだない処理や、複数の行・テーブルにまたがるひとまとまりの処理を、同時に1つだけ実行したいとき | `Cache::lock()` |
+
+- **[要修正]** ロックやトランザクション（制御）は、つなぐ役に置き、その中で行う判断や保存（中身）とメソッドを分ける（[ドメインロジック](../DOMAIN_LOGIC.md) の「3. 制御の仕組みと、処理の中身を分ける」）。ロックがあるかどうかより、この役割の分離が重要である。
+- **[推奨]** 行の内容で判断してから書く処理は、トランザクションの中で、その行をロックして読み直してから判断する（ロックなしで読んだ値で判断すると、判断と書き込みの間に、ほかのトランザクションが割り込めるため）。
+- **[要修正]** 競合によってデータの整合性が壊れてはならない処理かどうかは、機能の仕様で決める。仕様が求める場合は、行のロックや DB の制約（一意制約、条件付きの更新など）で守る。
+- **[要修正]** 行のロックを取るときは、`lepusinc/laravel-foundation` の `Lepus\Laravel\Foundation\Database\LockForUpdate` を使う。`lockForUpdate()` を、サービスに直接書かない。このクラスは、トランザクションの開始とロックを同じ場所に書かせ、トランザクションの外で呼ぶと例外を投げる（このパッケージを使っていないプロジェクトは、対象外）。
+- **[要修正]** 複数の行をロックするときは、どの処理でも同じ順番でロックする（デッドロックを防ぐため）。
+- **[要修正]** `Cache::lock()` を、データの正しさの最後の守りにしない。有効時間が切れると外れ、トランザクションとも連動しないため。最後の守りは、DB の制約（一意制約など）や行のロックにして、`Cache::lock()` はその上に重ねる。
+- **[要修正]** `Cache::lock()` は、次の形で使う。
+  - ストアは、すべてのアプリサーバーで共有するものを使う（`file` ストアは、サーバーごとになる）。
+  - 有効時間は、処理にかかる時間より十分長くする。
+  - ロックは、トランザクションの外で取り、コミットの後に解放する。ロックを取る処理は、どのトランザクションにも入っていない場所（つなぐ役のいちばん外側）から呼ぶ。外側にトランザクションがある場所から呼ぶと、内側の `DB::transaction()` はコミットせず、外側のコミットより前にロックが外れる。外側にトランザクションが要る場合は、その外側の呼び出し元がロックを取る。
+  - ロックを取れないときの動き（待つ時間、または、すぐに断る）を決めて、利用者に理由が伝わるようにする。
+- **[要修正]** DB の名前付きロック（MySQL の `GET_LOCK` など）を、SQL で直接書かない。
+
+```php
+// ❌ 誤った実装：トランザクションのクロージャの中に、判断と保存を直接書いている。ロックなしで読んだ状態で判断している（判断の後に、ほかの処理が確定できる）
+DB::transaction(function () use ($closing): void {
+    $closing = Closing::query()->findOrFail($closing->id);
+    if ($closing->isFinalized()) {
+        throw new ClosingNotEditableException($closing);
+    }
+    $closing->rows()->delete();
+});
+
+// ✅ 正しい実装：制御（トランザクションとロック）と中身（deleteRows）を分け、行をロックして読み直してから判断する
+DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
+    $this->deleteRows($locked); // 判断はモデルの専用メソッドの中で行う
+}));
+
+// ✅ 正しい実装：行がまだない「作成」は、一意制約を最後の守りにして、処理全体を Cache::lock() で守る
+// このメソッドは、どのトランザクションにも入っていない場所から呼ぶ（外側にトランザクションがあると、コミットの前にロックが外れる）
+$lock = Cache::store('database')->lock('closing:create', 600);
+if (! $lock->get()) {
+    return CreateResult::inProgress(); // 待たずに断る
+}
+try {
+    return DB::transaction(fn () => $this->createClosing($year)); // year には一意制約がある
+} finally {
+    $lock->release(); // コミットの後に解放する
+}
+```
