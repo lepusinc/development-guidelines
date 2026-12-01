@@ -4,7 +4,9 @@ This document defines framework-independent guidelines for structuring business 
 
 ## 1. Scope
 
-- Apply these rules to newly written code. Bring existing code in line when you modify it.
+- Apply these rules to newly written code.
+- Do not restructure existing code to follow these rules in the same PR as a feature change. Fix it in a separate PR, as a refactoring that does not change behavior.
+- When adding a feature to an existing method, write the added logic in a form that follows these rules (a separate method or class that uses no I/O) and call it from the existing method. Do not re-split the roles of the existing part in the same PR.
 - These rules apply when the logic decides, builds, or calculates something based on the loaded data. Logic that only loads data and writes it as is has no "process" role, so these rules do not apply to it.
 
 ## 2. Separate I/O from Logic
@@ -46,6 +48,8 @@ Loops, asynchronous processing, transactions, and exception handling are mechani
 
 - **[Required]** Loops: move the work for one item into a separate method. The loop side only iterates over the targets and calls that method. This also applies when loading data in pieces (chunks, cursors): do not write the per-item work directly inside the loading loop.
 - **[Recommended]** Write the condition that selects the loop's targets as a method that takes one item and only returns a boolean, and pass that method to the collection's filter. Do not write the "skip" decision inside the loop or inside the per-item work.
+  - This form is for the case where whether each item is a target does not depend on the other items.
+  - When the result of processing an earlier item changes whether a later item is eligible (a remaining balance that decreases, stopping when a limit is reached, etc.), do not select the targets with a filter before the loop. Write a method that takes the running state (such as the remaining balance) and one item and returns that item's result and the next state, and have the loop side only call it in order and pass the state along.
 - **[Required]** Asynchronous processing: separate receiving, retrying, and failure handling of queues and jobs from the actual work.
 - **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it.
 - **[Required]** Exception handling: when an exception needs to be caught, separate the part that catches it and decides whether to continue or stop from the work that may throw. Under which conditions the work throws is part of the work's specification. When catching is permitted, and where logging and responses belong, follow the framework-specific guidelines (for Laravel, [Exception Handling / Logging](./laravel/EXCEPTION_HANDLING.md)).
