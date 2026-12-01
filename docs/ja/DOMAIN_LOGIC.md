@@ -45,6 +45,7 @@ function createClosing(year, now):
 ループ、非同期処理、トランザクション、例外のハンドリングは、処理を動かすための仕組みです。仕組みの中にロジックを直接書くと、ロジックだけを取り出してテストできません。そのため、仕組みと、その中で行う処理の中身を分けます。
 
 - **[要修正]** ループ：ループの中の1件分の処理を、別のメソッドにする。ループの側は、対象を回して、そのメソッドを呼ぶだけにする。データを少しずつ読む場合（チャンク、カーソル）も同じで、読み込みのループの中に、1件分の処理を直接書かない。
+- **[推奨]** ループの対象を選ぶ条件は、1件を受け取って真偽を返すだけのメソッドにして、そのメソッドをコレクションのフィルターに渡す。ループの中にも、1件分の処理の中にも、「飛ばす」判定を書かない。
 - **[要修正]** 非同期処理：キューやジョブの受け取り・再試行・失敗時の扱いと、実際の処理の中身を分ける。
 - **[要修正]** トランザクション：トランザクションの開始・確定・巻き戻しと、その中で行う処理を分ける。
 - **[要修正]** 例外のハンドリング：例外を捕まえる必要がある場合は、捕まえて、続けるか止めるかを決める部分と、例外を投げうる処理の中身を分ける。中身がどの条件で例外を投げるかは、中身の仕様とする。例外を捕まえてよい場合と、記録・応答の置き場所は、フレームワークごとのガイドラインに従う（Laravel は [例外処理・ログ](./laravel/EXCEPTION_HANDLING.md)）。
@@ -52,17 +53,17 @@ function createClosing(year, now):
 - **[要修正]** 処理の中身（1件分の処理を含む）は、ユニットテストから呼べるようにする（`private` にしない。または、別のクラスに分ける）。
 
 ```text
-// 良い例：ループと、1件分の処理を、別のメソッドに分けている
-function build(year, rows, now):               // ループ：対象を回して、1件分のメソッドを呼ぶだけ
+// 良い例：ループと、対象の判定と、1件分の処理を、別のメソッドに分けている
+function build(year, rows, now):               // ループ：対象を選んで回し、1件分のメソッドを呼ぶだけ
     closing = Closing(year, now)
-    for row in rows:
-        closingRow = buildRow(row)
-        if closingRow is not null:
-            closing.add(closingRow)
+    for row in rows.filter(isTarget):          // 判定のメソッドを、そのままフィルターに渡す
+        closing.add(buildRow(row))
     return closing
 
-function buildRow(row):                        // 1件分：DB なしでユニットテストする。対象にしない行は null を返す
-    if row.investor is null: return null       // 判断は、1件分の処理の中に置く（上の悪い例と同じ条件）
+function isTarget(row):                        // 対象の判定：1件を受け取って真偽を返すだけ。DB なしでユニットテストする
+    return row.investor is not null            // 上の悪い例と同じ条件
+
+function buildRow(row):                        // 1件分：DB なしでユニットテストする
     paidOn = row.paidAt ?? row.scheduledAt
     return ClosingRow(row.id, paidOn, row.amount)
 ```

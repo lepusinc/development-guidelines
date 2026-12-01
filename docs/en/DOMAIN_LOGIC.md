@@ -45,6 +45,7 @@ function createClosing(year, now):
 Loops, asynchronous processing, transactions, and exception handling are mechanisms for running work. When logic is written directly inside a mechanism, the logic cannot be taken out and tested on its own. Therefore, separate the mechanism from the work it runs.
 
 - **[Required]** Loops: move the work for one item into a separate method. The loop side only iterates over the targets and calls that method. This also applies when loading data in pieces (chunks, cursors): do not write the per-item work directly inside the loading loop.
+- **[Recommended]** Write the condition that selects the loop's targets as a method that takes one item and only returns a boolean, and pass that method to the collection's filter. Do not write the "skip" decision inside the loop or inside the per-item work.
 - **[Required]** Asynchronous processing: separate receiving, retrying, and failure handling of queues and jobs from the actual work.
 - **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it.
 - **[Required]** Exception handling: when an exception needs to be caught, separate the part that catches it and decides whether to continue or stop from the work that may throw. Under which conditions the work throws is part of the work's specification. When catching is permitted, and where logging and responses belong, follow the framework-specific guidelines (for Laravel, [Exception Handling / Logging](./laravel/EXCEPTION_HANDLING.md)).
@@ -52,17 +53,17 @@ Loops, asynchronous processing, transactions, and exception handling are mechani
 - **[Required]** Make the work (including per-item work) callable from unit tests: do not make it `private`, or move it to a separate class.
 
 ```text
-// Good: the loop and the per-item work are separate methods
-function build(year, rows, now):               // loop: iterates and calls the per-item method
+// Good: the loop, the target check, and the per-item work are separate methods
+function build(year, rows, now):               // loop: selects the targets, iterates, and calls the per-item method
     closing = Closing(year, now)
-    for row in rows:
-        closingRow = buildRow(row)
-        if closingRow is not null:
-            closing.add(closingRow)
+    for row in rows.filter(isTarget):          // pass the check method itself to the filter
+        closing.add(buildRow(row))
     return closing
 
-function buildRow(row):                        // per item: unit-tested without a DB; returns null for a row to skip
-    if row.investor is null: return null       // the decision lives in the per-item work (same condition as the bad example above)
+function isTarget(row):                        // target check: takes one item and returns a boolean; unit-tested without a DB
+    return row.investor is not null            // same condition as the bad example above
+
+function buildRow(row):                        // per item: unit-tested without a DB
     paidOn = row.paidAt ?? row.scheduledAt
     return ClosingRow(row.id, paidOn, row.amount)
 ```
