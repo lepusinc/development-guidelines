@@ -170,3 +170,50 @@ try {
     $lock->release(); // release after the commit
 }
 ```
+
+## Logging
+
+Treat logs in two kinds: business occurrences (an operation was rejected, a record was finalized, etc.) and diagnostic logs (details of an external API failure, retries, batch progress, etc.). Log exceptions in the `Handler`, following [Exception Handling / Logging](./EXCEPTION_HANDLING.md).
+
+- **[Mandatory]** Do not write logs in "process" classes (keep them free of side effects).
+- **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener. Dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
+- **[Mandatory]** Write diagnostic logs in the connector. Do not invent a way of logging for each class.
+  - Receive the logger as the PSR-3 `Psr\Log\LoggerInterface` (through the constructor, or set it with `LoggerAwareInterface` and `LoggerAwareTrait`). If the project has a shared interface or trait for logging, use it.
+  - Do not create logging properties or methods, or classes that wrap the logger, for each class. Do not call the `Log::` facade or `logger()` directly.
+
+```php
+// ❌ Wrong: the service writes a business occurrence directly to the log
+Log::info('The operation was rejected.', ['year' => $year, 'reason' => $reason]);
+return new Rejection($reason);
+
+// ✅ Correct: the connector dispatches an event, and a listener records it (dispatched outside the transaction)
+event(new OperationRejected($year, $reason));
+return new Rejection($reason);
+
+// ❌ Wrong: each class invents its own way of logging and calls the facade directly
+final class ImportMembers
+{
+    private function writeLog(string $message): void
+    {
+        Log::channel('batch')->info('[ImportMembers] ' . $message);
+    }
+}
+
+// ✅ Correct: receive the shared interface and write through it
+final class ImportMembers
+{
+    public function __construct(private readonly LoggerInterface $logger)
+    {
+    }
+
+    private function skipRow(int $line, string $reason): void
+    {
+        $this->logger->warning('Skipped a row.', ['line' => $line, 'reason' => $reason]);
+    }
+}
+```
+
+Why:
+
+- A business occurrence can be used not only for logs but also for action logs and notifications. As an event, it can gain new uses without changing the service.
+- When each class logs in its own way, log formats diverge, and changing the destination or substituting the logger in tests has to be done class by class. Receiving the shared interface means a test only needs to pass a dummy logger.
