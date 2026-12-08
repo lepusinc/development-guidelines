@@ -170,3 +170,50 @@ try {
     $lock->release(); // コミットの後に解放する
 }
 ```
+
+## ログ
+
+ログは、業務上の出来事（操作を断った、確定した、など）と、診断用のログ（外部 API の失敗の詳細、リトライ、バッチの進み具合など）に分けて扱う。例外のログは、[例外処理・ログ](./EXCEPTION_HANDLING.md) に従い、`Handler` で残す。
+
+- **[厳守]** 「処理」のクラスでは、ログを書かない（副作用を持たせない）。
+- **[要修正]** 業務上の出来事は、つなぐ役が `event()` で出し、イベントリスナーで記録する。イベントは、トランザクションの外（コミットした後、または巻き戻した後）で出す。トランザクションの中で出すと、巻き戻した処理が記録されたり、記録が抜けたりするため。
+- **[厳守]** 診断用のログは、つなぐ役で書く。ログの書き方を、クラスごとに独自に作らない。
+  - ロガーは、PSR-3 の `Psr\Log\LoggerInterface` として受け取る（コンストラクタで受け取るか、`LoggerAwareInterface` と `LoggerAwareTrait` で設定する）。プロジェクトに、ログ用の共通のインターフェースやトレイトがあれば、それを使う。
+  - クラスごとに、ログ用の独自のメソッドやプロパティ（チャンネル名やメッセージの接頭辞など）、ロガーを包むクラスを作らない。受け取ったロガーをプロパティに持つことは構わない。`Log::` のファサードや `logger()` を直接呼ばない。
+
+```php
+// ❌ 誤った実装：業務上の出来事を、サービスから直接ログに書いている
+Log::info('操作を拒否しました。', ['year' => $year, 'reason' => $reason]);
+return new Rejection($reason);
+
+// ✅ 正しい実装：つなぐ役がイベントを出し、ログはリスナーで記録する（トランザクションの外で出す）
+event(new OperationRejected($year, $reason));
+return new Rejection($reason);
+
+// ❌ 誤った実装：クラスごとに独自のログの書き方を作り、ファサードを直接呼んでいる
+final class ImportMembers
+{
+    private function writeLog(string $message): void
+    {
+        Log::channel('batch')->info('[ImportMembers] ' . $message);
+    }
+}
+
+// ✅ 正しい実装：共通のインターフェースで受け取って書く
+final class ImportMembers
+{
+    public function __construct(private readonly LoggerInterface $logger)
+    {
+    }
+
+    private function skipRow(int $line, string $reason): void
+    {
+        $this->logger->warning('Skipped a row.', ['line' => $line, 'reason' => $reason]);
+    }
+}
+```
+
+理由:
+
+- 業務上の出来事は、ログのほかに、アクションログや通知にも使える。イベントにしておけば、使い道を増やすときにサービスを直さずに済む。
+- 診断用のログの書き方がクラスごとに違うと、ログの形がそろわず、出力先やテストの差し替えも、クラスごとに直すことになる。共通のインターフェースで受け取れば、テストではダミーのロガーを渡すだけで済む。
