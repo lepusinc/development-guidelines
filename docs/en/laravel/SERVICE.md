@@ -179,7 +179,7 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
 - **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener. Dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
 - **[Mandatory]** Write diagnostic logs in the connector. Do not invent a way of logging for each class.
   - Receive the logger as the PSR-3 `Psr\Log\LoggerInterface` (through the constructor, or set it with `LoggerAwareInterface` and `LoggerAwareTrait`). If the project has a shared interface or trait for logging, use it.
-  - Do not create logging properties or methods, or classes that wrap the logger, for each class. Do not call the `Log::` facade or `logger()` directly.
+  - Do not create, per class, your own logging methods or properties (such as a channel name or a message prefix), or classes that wrap the logger. Holding the received logger in a property is fine. Do not call the `Log::` facade or `logger()` directly.
 
 ```php
 // ❌ Wrong: the service writes a business occurrence directly to the log
