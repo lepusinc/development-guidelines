@@ -32,7 +32,7 @@ This document defines guidelines for exception handling and logging in Laravel a
 
 ## Log Level Guidelines
 
-Use these levels when writing logs explicitly (such as business logs in a service).
+Use these levels when writing logs explicitly (business occurrences recorded in an event listener, and diagnostic logs written in the connector; see [Service](./SERVICE.md), "Logging").
 
 | Level | Intended Use |
 | --- | --- |
