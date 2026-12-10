@@ -121,6 +121,15 @@ $investor->setRelation('distributions', new Collection([
 $snapshot = (new InvestorSnapshotBuilder())->build($investor);
 ```
 
+## Service Classes
+
+- **[Required]** Make one connector class (see "Load, Process, Save" above) per operation. Do not put several operations on the same data (create, update, finalize, delete, publish, etc.) in one class. Two operations that only switch the same thing on and off (publish and unpublish) may share a class. Each class receives only what its operation uses.
+
+  Why: when one class holds several operations, its name does not tell which operations it has, and what only one operation uses is mixed with what the others use.
+
+- **[Required]** Name the class after the operation it performs (for example, `CreateClosing`, `FinalizeClosing`, `PublishClosing`). Do not give a class a name that covers only some of what it does.
+- **[Required]** Place service classes in the namespace of the feature (`App\Services\<Feature>\`). Do not place them by who uses the screen (`App\Services\Admin\`, etc.). A namespace named after a kind of user is for the services that operate on that user itself (for example, managing administrator accounts).
+
 ## Transactions
 
 Use a transaction to keep the data consistent: a set of writes that must all be applied, or none of them.
@@ -173,7 +182,7 @@ DB::transaction(function () use ($closing): void {
 
 // ✅ Good: control (transaction and lock) is separated from content (deleteRows); lock the row, reload it, then decide
 DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
-    $this->deleteRows($locked); // the decision is made inside the model's dedicated method
+    $this->deleteRows($locked); // the work checks canDelete() on the locked row, then deletes
 }));
 
 // ✅ Good: for "create" (no row yet), a unique constraint is the last line of defense, and Cache::lock() guards the whole process

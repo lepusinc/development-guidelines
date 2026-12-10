@@ -121,6 +121,15 @@ $investor->setRelation('distributions', new Collection([
 $snapshot = (new InvestorSnapshotBuilder())->build($investor);
 ```
 
+## サービスのクラス
+
+- **[要修正]** つなぐ役のクラス（上の「読み込み・処理・保存」）は、操作ごとに1つにする。同じデータへの複数の操作（作成、更新、確定、削除、公開など）を、1つのクラスにまとめない。同じものを入れたり切ったりするだけの2つの操作（公開と非公開）は、1つのクラスにしてよい。それぞれのクラスは、その操作で使うものだけを受け取る。
+
+  理由：1つのクラスに複数の操作があると、名前から、どの操作があるのかが分からない。また、1つの操作だけが使うものと、ほかの操作が使うものが混ざる。
+
+- **[要修正]** クラス名は、そのクラスが行う操作に合わせる（例：`CreateClosing`、`FinalizeClosing`、`PublishClosing`）。クラスがしていることの一部だけを表す名前を付けない。
+- **[要修正]** サービスのクラスは、機能の名前空間（`App\Services\<機能>\`）に置く。画面を使う人で分けて置かない（`App\Services\Admin\` など）。使う人の名前の名前空間は、その人そのものを操作するサービス（管理者のアカウントの管理など）の置き場所である。
+
 ## トランザクション
 
 トランザクションは、データの整合性を保つために使います。まとめてすべて反映するか、すべて反映しないかのどちらかにすべき書き込みの組を守るためです。
@@ -173,7 +182,7 @@ DB::transaction(function () use ($closing): void {
 
 // ✅ 正しい実装：制御（トランザクションとロック）と中身（deleteRows）を分け、行をロックして読み直してから判断する
 DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
-    $this->deleteRows($locked); // 判断はモデルの専用メソッドの中で行う
+    $this->deleteRows($locked); // ロックした行の canDelete() で確かめてから削除する
 }));
 
 // ✅ 正しい実装：行がまだない「作成」は、一意制約を最後の守りにして、処理全体を Cache::lock() で守る
