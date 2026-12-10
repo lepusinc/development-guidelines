@@ -67,6 +67,34 @@ ParentModel::query()
     ->whereHas('children', fn ($query) => $query->active());
 ```
 
+- **[要修正]** Builder のメソッドやスコープで、カラムにテーブル名を付ける必要があるとき（同じ名前のカラムを持つテーブルを join しているときなど）は、`qualifyColumn()` で付ける（独自の Builder では `$this->qualifyColumn()`、スコープでは `$query->qualifyColumn()`）。テーブル名を文字列で書かない（`'histories.created_at'`）。モデルとは別の場所に、もう1か所テーブル名を持つことになるため。
+- **[要修正]** リレーションしているテーブルで絞り込んだり集計したりするために、そのテーブルを join しない。リレーションを通し（`whereHas()`、`withSum()`、`withCount()`、`withExists()` など）、クロージャの中では、関連するモデルの Builder のメソッド（またはスコープ）を使う。join では、テーブル名と結合の条件を、リレーションとは別の場所に持つことになり、関連するテーブルへの条件を、そのモデルの Builder に置けない。
+- **[条件付き]** join は、リレーションを通しては書けないとき、または、測った性能の問題がそれを求めるときにだけ使ってよい。理由をコメントに書く。
+- この2つのルールは、新しく書くコードに適用する。既存のコードは、振る舞いを変えないリファクタリングとして、別の PR で直す。
+
+```php
+// 悪い例：文字列のテーブル名で join し、両方のテーブルへの条件を文字列で書いている
+History::query()
+    ->join('accounts', 'accounts.id', '=', 'histories.account_id')
+    ->whereIn('accounts.owner_id', $ownerIds)
+    ->where('histories.type', HistoryType::Cashback)
+    ->groupBy('accounts.owner_id')
+    ->selectRaw('accounts.owner_id, sum(histories.amount) as total');
+
+// 良い例：欲しい行のモデルから組み立て、リレーションを通して集計し、
+// それぞれのモデルの Builder のメソッドを使う
+Account::query()
+    ->ownerIdIn($ownerIds)
+    ->withSum(['histories as cashback_total' => fn (HistoryBuilder $query) => $query->cashback()], 'amount');
+
+// 良い例：テーブル名は、モデルから取る
+public function createdBetween(CarbonInterface $start, CarbonInterface $end): static
+{
+    return $this->where($this->qualifyColumn('created_at'), '>=', $start)
+        ->where($this->qualifyColumn('created_at'), '<', $end);
+}
+```
+
 ## 3. コレクション
 
 - **[要修正]** 複数のモデルを使う独自処理を実装する場合、独自コレクションを作成し独自コレクションに実装する。ただし、コレクション内のモデルだけで完結する処理領域に限る（他のサービスクラスなどへの委譲は含めてはいけない。リレーション定義しているモデルや Eloquent コレクションへの委譲は可）。
@@ -96,6 +124,10 @@ $batch->markRequested(now());
 ## 5. セキュリティ
 
 - **[厳守]** `$guarded = []` は使用禁止。`$fillable` でマスアサインメントの対象属性をホワイトリストで明示する。
+- **[要修正]** `$fillable` は、本番のコードが一括代入（`create()`、`fill()`、`update()`）で書き換える属性に合わせて決める。テストで配列からモデルを作りやすくするためだけに、属性を足さない（ルートキーに使う UUID、外部キー、タイムスタンプなど）。テストでは、factory を使うか、プロパティに直接入れてモデルを作る（`forceFill()` でもよい。ただし、状態に関わる属性は「4. 責務と設計」に従う）。
+
+  理由：`$fillable` は、一括代入で書き換えてよい属性を決める仕組みである。ルートキーや外部キーが入っていると、のちに入力をそのまま `fill()` に渡す変更が入ったときに、それらまで書き換えられてしまう。
+
 - **[厳守]** 連番の主キーを RouteKey に使用しない。連番 ID を URL に露出させると列挙攻撃のリスクがあるため、`getRouteKeyName()` で UUID などの非推測な値を Route Key として使用する。
 - **[要修正]** シリアライズ時に漏洩させたくない属性（パスワードなど）は `$hidden` で除外する。
 
@@ -113,7 +145,19 @@ $batch->markRequested(now());
 - **[厳守]** UUID など非連番の主キーを使用する場合は `$incrementing = false` と `$keyType = 'string'` を明示する。
 - **[要修正]** 論理削除が必要なモデルは `SoftDeletes` トレイトを使用する。
 
-## 9. リレーション
+## 9. キャスト
+
+- **[要修正]** ある機能に固有の処理を持たないキャストは、汎用のキャストにする。名前（例外のメッセージも含む）に機能を入れず、どの機能にも依らない場所に置く。使う場所によって変わりうるもの（通貨、桁数など）は、キャストの引数で受け取り、省略したときの既定の値を決める。
+
+```php
+// 悪い例：整数と Money を相互に変えるだけなのに、ある機能の専用のキャストにしている
+'total_amount' => ReportMoney::class,
+
+// 良い例：汎用のキャスト。通貨は引数で受け取る（省略したときは JPY）
+'total_amount' => MoneyCast::class . ':JPY',
+```
+
+## 10. リレーション
 
 - **[厳守]** ドメイン固有の命名規則（アルファベット順でない）に従った中間テーブルを持つ `belongsToMany()` を定義する際は、第2引数に中間テーブル名を明示する。Laravel はデフォルトでテーブル名をアルファベット順に解決するため、省略すると誤ったテーブルが参照される。
 

@@ -67,6 +67,34 @@ ParentModel::query()
     ->whereHas('children', fn ($query) => $query->active());
 ```
 
+- **[Required]** When a Builder method or a scope needs the table name on a column (for example, because the query joins a table that has a column with the same name), add it with `qualifyColumn()` (`$this->qualifyColumn()` in a custom Builder, `$query->qualifyColumn()` in a scope). Do not write the table name as a string (`'histories.created_at'`): the table name would be held in another place besides the model.
+- **[Required]** Do not join a related table to filter or aggregate by it. Go through the relation (`whereHas()`, `withSum()`, `withCount()`, `withExists()`, etc.) and use the related model's Builder methods (or scopes) inside the closure. A join holds the table names and the join condition in another place besides the relation, and the conditions on the related table cannot be kept in that model's Builder.
+- **[Conditional]** A join is allowed only when the query cannot be written through relations, or when a measured performance problem requires it. Write the reason in a comment.
+- These two rules apply to newly written code. Fix existing code in a separate PR, as a refactoring that does not change behavior.
+
+```php
+// Bad: joins with string table names and writes the conditions on both tables as strings
+History::query()
+    ->join('accounts', 'accounts.id', '=', 'histories.account_id')
+    ->whereIn('accounts.owner_id', $ownerIds)
+    ->where('histories.type', HistoryType::Cashback)
+    ->groupBy('accounts.owner_id')
+    ->selectRaw('accounts.owner_id, sum(histories.amount) as total');
+
+// Good: start from the model whose rows you need, aggregate through the relation,
+// and use each model's Builder methods
+Account::query()
+    ->ownerIdIn($ownerIds)
+    ->withSum(['histories as cashback_total' => fn (HistoryBuilder $query) => $query->cashback()], 'amount');
+
+// Good: the table name comes from the model
+public function createdBetween(CarbonInterface $start, CarbonInterface $end): static
+{
+    return $this->where($this->qualifyColumn('created_at'), '>=', $start)
+        ->where($this->qualifyColumn('created_at'), '<', $end);
+}
+```
+
 ## 3. Collections
 
 - **[Required]** When implementing custom logic that involves multiple models, create a custom collection and implement the logic there. This is limited to logic that can be fully contained within the collection's models (delegation to other service classes is not allowed; delegation to related models or Eloquent collections is acceptable).
@@ -96,6 +124,10 @@ $batch->markRequested(now());
 ## 5. Security
 
 - **[Mandatory]** Do not use `$guarded = []`. Explicitly whitelist mass-assignable attributes using `$fillable`.
+- **[Required]** Decide `$fillable` by the attributes that production code mass-assigns (`create()`, `fill()`, `update()`). Do not add attributes only so that tests can build models from an array (UUIDs used as route keys, foreign keys, timestamps, etc.). In tests, build models with factories or by setting the properties directly (`forceFill()` is also fine, except for state-related attributes; see "4. Responsibility & Design").
+
+  Why: `$fillable` decides which attributes mass assignment may overwrite. When a route key or a foreign key is in it, a later change that passes the input to `fill()` as is can overwrite it.
+
 - **[Mandatory]** Do not use a sequential primary key as the route key. Exposing sequential IDs in URLs risks enumeration attacks. Use `getRouteKeyName()` to return a non-guessable value such as a UUID as the route key.
 - **[Required]** Exclude attributes that must not be exposed during serialization (e.g., passwords) using `$hidden`.
 
@@ -113,7 +145,19 @@ $batch->markRequested(now());
 - **[Mandatory]** When using non-incrementing primary keys such as UUIDs, explicitly set `$incrementing = false` and `$keyType = 'string'`.
 - **[Required]** Use the `SoftDeletes` trait for models that require soft deletion.
 
-## 9. Relationships
+## 9. Casts
+
+- **[Required]** Make a cast that has nothing specific to one feature a general-purpose cast. Name it without the feature (including its exception messages), put it where it does not depend on any feature, and take what can differ between uses (a currency, a scale, etc.) as a cast parameter, with a default for when it is omitted.
+
+```php
+// Bad: a cast for one feature, although it only converts an integer to Money and back
+'total_amount' => ReportMoney::class,
+
+// Good: a general-purpose cast; the currency is a parameter (JPY when omitted)
+'total_amount' => MoneyCast::class . ':JPY',
+```
+
+## 10. Relationships
 
 - **[Mandatory]** When defining a `belongsToMany()` relationship whose pivot table follows a domain-specific naming convention (i.e., not alphabetical order), explicitly pass the pivot table name as the second argument. Laravel resolves pivot table names alphabetically by default, so omitting the argument will result in the wrong table being referenced.
 
