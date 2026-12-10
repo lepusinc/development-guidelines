@@ -65,7 +65,7 @@ The general principle is in [Domain Logic (Load, Process, Save)](../DOMAIN_LOGIC
   - Load: put query building in Builder methods ([Eloquent Model](./ELOQUENT.md), "2. Query Builder") or in a repository. Return the built query as a `Builder`, and let the connector execute it (`get()`, `lazy()`, `paginate()`, etc.), as in "Fetching Query Results" above.
   - Process: put logic that is fully contained within one model's data in a method of that model. Put logic that is fully contained within a collection's models in a custom collection ([Eloquent Model](./ELOQUENT.md), "3. Collections"). Put everything else (for example, building a result from several kinds of data) in a class that does not run queries.
   - Save: a class dedicated to saving. Change state columns through the model's dedicated methods before saving. Do not write state columns directly with `forceFill()` or similar ([Eloquent Model](./ELOQUENT.md), "4. Responsibility & Design").
-  - Connector (the control side): the service class called from the controller, the command, or the job. It connects the three roles and owns `DB::transaction()`, locks, `event()`, and loops. Do not put logic in it.
+  - Connector (the control side): the service class called from the controller, the command, or the job. It connects the three roles and owns `DB::transaction()`, locks, `event()`, and loops. Do not put logic in it. Which service opens which transaction is in "Transactions" below.
 - **[Mandatory]** Do not call `Model::query()`, relation queries (`$model->children()->...`), `DB::`, `config()`, or settings helpers inside "process". Pass loaded models, collections, and values as arguments. Reading a relation as a property (`$model->children`) is allowed. "Process" does not depend on whether the relation was loaded in advance (use `with()` on the query-building side to prevent N+1, following [Eloquent Model](./ELOQUENT.md), "6. Performance").
 - **[Required]** In unit tests of "process", set all the data it reads on the models before calling it (attributes, and relations via `setRelation()`), so that the test runs without DB access. Do not let the test depend on lazy loading.
 - **[Required]** Do not call `now()` inside "process". Receive the time as an argument.
@@ -121,6 +121,17 @@ $investor->setRelation('distributions', new Collection([
 $snapshot = (new InvestorSnapshotBuilder())->build($investor);
 ```
 
+## Transactions
+
+Use a transaction to keep the data consistent: a set of writes that must all be applied, or none of them.
+
+- **[Mandatory]** Make a transaction for data consistency cover the set of writes that must succeed or fail together (for example, inserting a record and saving its ID on the row that refers to it). Encapsulate it in the service that performs those writes: the service opens it with `DB::transaction()` itself, whether it is called from a controller, a command, or a job, or from inside another service. Do not rely on the caller to open it.
+  - Inside another transaction, Laravel runs `DB::transaction()` as a savepoint. An exception rolls back to the savepoint and is thrown again, so the outermost transaction rolls back everything. A service therefore behaves the same whether it is the outermost transaction or not.
+  - When a service calls another service, each service opens the transaction that its own writes need. The connector's transaction ("Load, Process, Save" above) is the one for the writes it connects; it does not replace the transactions of the services it calls.
+- **[Required]** Open a transaction whose purpose is not data consistency in the caller that has that purpose, not in the service it calls. The caller may be a controller or another service. For example, whether several independent records are rolled back together when one of them fails, so that the result is easier to understand on screen, is decided by the caller that processes them together (a controller, or a service that handles them together), and that caller opens the transaction. Do not put it in the service that processes one record. Write the reason in a comment where the caller opens it.
+- The number of attempts on a deadlock (`DB::transaction($callback, $attempts)`) may be given at every level. Inside another transaction, Laravel does not retry but throws the exception to the outer one, and only the outermost transaction retries.
+- Whether to use a DB transaction to keep processing outside the database (sending mail, calling an external API, etc.) consistent with the data depends on the case. Design it carefully. For example, mail that was sent cannot be taken back when the transaction is rolled back afterwards; waiting for an external service inside a transaction keeps its locks held; and whether a job queued inside a transaction is rolled back with it depends on the queue driver.
+
 ## Concurrency Control (Locks)
 
 When you use a lock, choose it by what you need to protect.
@@ -131,6 +142,7 @@ When you use a lock, choose it by what you need to protect.
 | A process for which no row exists yet, or a whole unit of work spanning several rows or tables that must run one at a time | `Cache::lock()` |
 
 - **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "3. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
+- **[Recommended]** Separate the lock from the work done while holding it not only into different methods but into different classes: the class that takes the lock only takes it and calls the work, and the work is a class of its own that does not know how the lock was taken.
 - **[Recommended]** A process that decides based on a row's content and then writes should lock that row and reload it inside a transaction before deciding (when deciding on a value read without a lock, another transaction can commit between the decision and the write).
 - **[Required]** Whether a process must not let a race break data integrity is decided by the feature's specification. When the specification requires it, protect the data with a row lock or a database constraint (a unique constraint, a conditional update, etc.).
 - **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. (Projects that do not use this package are out of scope.)
