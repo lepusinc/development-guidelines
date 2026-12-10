@@ -188,7 +188,16 @@ return $result === false ? CreateResult::inProgress() : $result; // when the loc
 Treat logs in two kinds: business occurrences (an operation was rejected, a record was finalized, etc.) and diagnostic logs (details of an external API failure, retries, batch progress, etc.). Log exceptions in the `Handler`, following [Exception Handling / Logging](./EXCEPTION_HANDLING.md).
 
 - **[Mandatory]** Do not write logs in "process" classes (keep them free of side effects).
-- **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener. Dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
+- **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener.
+- **[Required]** When the record and the operation do not need to succeed or fail together, dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
+- **[Required]** When the record and the operation must succeed or fail together (consistency of a process, in "2. Separate Control Mechanisms from the Work They Run" of [Domain Logic](../DOMAIN_LOGIC.md)), nest the transactions.
+  - The inner transaction holds only the data operation (row locks, state changes, saving).
+  - The outer transaction encloses the inner transaction and the dispatch of the event. Dispatch the event after leaving the inner transaction.
+  - Do not make the event or the listener run, or be queued, after the commit (`ShouldDispatchAfterCommit`, `ShouldHandleEventsAfterCommit`, the queue's `after_commit`, etc.). That happens after the outermost commit, so the record or the job ends up outside the outer transaction.
+  - Take locks that are taken outside transactions, such as `Cache::lock()`, outside the outer transaction.
+  - Write the record synchronously only when it is written to the same database as the data. Write the listener following "Event Listener Exception Handling" in [Exception Handling / Logging](./EXCEPTION_HANDLING.md).
+  - When the record is written later through a queue (including when it is written somewhere other than the database), put the job in a queue in the same database as the operation (the `database` driver), inside the outer transaction. The other requirements follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
+- **[Required]** Write records with the shared listener and the shared mechanism. Do not create a dedicated handler or a way of recording for each feature. When something is missing (writing several records for one occurrence, etc.), add it to the shared mechanism.
 - **[Mandatory]** Write diagnostic logs in the connector. Do not invent a way of logging for each class.
   - Receive the logger as the PSR-3 `Psr\Log\LoggerInterface` (through the constructor, or set it with `LoggerAwareInterface` and `LoggerAwareTrait`). If the project has a shared interface or trait for logging, use it.
   - Do not create, per class, your own logging methods or properties (such as a channel name or a message prefix), or classes that wrap the logger. Holding the received logger in a property is fine. Do not call the `Log::` facade or `logger()` directly.
@@ -201,6 +210,20 @@ return new Rejection($reason);
 // ✅ Correct: the connector dispatches an event, and a listener records it (dispatched outside the transaction)
 event(new OperationRejected($year, $reason));
 return new Rejection($reason);
+
+// ✅ Correct: the record and the operation succeed or fail together. The outer transaction holds the operation and the record, the inner one only the data operation
+public function finalize(Closing $closing, User $actor): Closing
+{
+    return DB::transaction(function () use ($closing, $actor): Closing {
+        $finalized = DB::transaction($this->lockForUpdate->withModel(
+            $closing,
+            fn (Closing $locked): Closing => $this->finalization->finalize($locked),
+        ));
+        event(new ClosingFinalized($actor, $finalized)); // after leaving the inner transaction, inside the outer one
+
+        return $finalized;
+    });
+}
 
 // ❌ Wrong: each class invents its own way of logging and calls the facade directly
 final class ImportMembers
@@ -228,4 +251,5 @@ final class ImportMembers
 Why:
 
 - A business occurrence can be used not only for logs but also for action logs and notifications. As an event, it can gain new uses without changing the service.
+- Even when the record and the operation must succeed or fail together, the record is written in a listener. Keeping the inner transaction to the data operation shows in the code where the data operation ends and where the consistency with the record begins.
 - When each class logs in its own way, log formats diverge, and changing the destination or substituting the logger in tests has to be done class by class. Receiving the shared interface means a test only needs to pass a dummy logger.

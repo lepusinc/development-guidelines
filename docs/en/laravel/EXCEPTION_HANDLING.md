@@ -104,18 +104,43 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
 
   Why: exceptions propagate back to the dispatch site only for synchronous listeners, so the try/catch runs only while every listener is synchronous. The moment any listener adds `implements ShouldQueue`, the catch silently stops being invoked. This means the try/catch implicitly depends on the listener's execution mode (sync vs queued), which is an implementation detail. Laravel's official docs do not prescribe this — it is a design principle of this project.
 
-- **[Recommended]** For synchronous listeners, if the listener is a side-effect whose failure must not break the main flow (e.g., audit logging), catch inside `handle()` and `report()` the exception. If the listener's success is critical to the main flow, move the logic into the caller or a dedicated service.
+- **[Required]** A listener that writes a record that must succeed or fail together with the operation (an operation log, an audit log, etc.; see "Logging" in [Service](./SERVICE.md)) works the same way, written as it is, whether it runs synchronously or through a queue. Switching between the two only takes adding or removing `ShouldQueue`.
+  - Do not catch in `handle()`. When synchronous, the exception rolls back the whole outer transaction; when queued, it is retried as in the [Mandatory] rule above.
+  - Writing the same record several times results in one record (queue retries repeat it).
+  - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries).
+  - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
 
-  Why: Laravel does not prescribe a pattern for synchronous listener exceptions — it is a design judgment. Listeners are intended for loosely coupled side-effects; logic whose success the main flow depends on does not belong in a listener.
+  Why: catching in a synchronous listener commits the operation without its record, and catching in a queued listener stops the retries and loses the record. When the same code works correctly both ways, switching between synchronous and queued to suit the record's destination or load does not require rewriting the listener. Whether they must succeed or fail together is a matter of the feature's specification, not the listener's implementation detail, so the recording stays in the listener rather than in the caller.
+
+- **[Recommended]** For other synchronous listeners, if the listener is a side-effect whose failure must not break the main flow (e.g., updating a view count), catch inside `handle()` and `report()` the exception. If the main flow uses the listener's result (data it creates, or a value it decides), move the logic into the caller or a dedicated service.
+
+  Why: Laravel does not prescribe a pattern for synchronous listener exceptions — it is a design judgment. Listeners are intended for loosely coupled side-effects; logic whose result the main flow uses does not belong in a listener.
 
 ```php
-// ✅ Correct: synchronous side-effect listener — catch inside handle() to protect the main flow
-class LogActionEventListener
+// ✅ Correct: a listener for a record that must succeed or fail together with the operation — works as it is, synchronous or queued
+class RecordOperationLogListener // to run it through a queue, only add implements ShouldQueue
 {
-    public function handle(UpdateFundEvent $event): void
+    use InteractsWithQueue;
+
+    public function handle(OperationEvent $event): void
+    {
+        // No catch: when synchronous, it rolls back the whole outer transaction; when queued, it is retried
+        $this->operationLog->record($event); // writing the same occurrence several times results in one record
+    }
+
+    public function failed(OperationEvent $event, Throwable $exception): void
+    {
+        report($exception); // when the queue runs out of retries, notify that the record could not be written
+    }
+}
+
+// ✅ Correct: synchronous side-effect listener — catch inside handle() to protect the main flow
+class IncrementViewCountListener
+{
+    public function handle(DocumentViewed $event): void
     {
         try {
-            $this->addAction->addLoggableAction(...);
+            $this->viewCounter->increment(...);
         } catch (Exception $e) {
             report($e);
         }

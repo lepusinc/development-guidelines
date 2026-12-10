@@ -104,18 +104,43 @@ Laravel 公式ドキュメントが明示的に規定しているのは `ShouldQ
 
   理由: 呼び出し元に例外が伝播するのは同期リスナーの場合だけで、try/catch は全リスナーが同期実行の間しか機能しない。いずれかのリスナーに `implements ShouldQueue` が付いた瞬間、catch 節は無音で効かなくなる。この try/catch はリスナーの実行モード（同期／キュー）という実装詳細に呼び出し元が結合することを意味する。Laravel 公式には明文規定がなく、本プロジェクトの設計原則。
 
-- **[推奨]** 同期リスナーの失敗がメインフローを壊してはならない場合（例: 監査ログ）は、`handle()` 内で catch して `report()` する。リスナーの成功がメインフローに不可欠なら、そのロジックは呼び出し元または専用サービスに移す。
+- **[要修正]** 操作と成否をそろえる記録（操作ログ、監査ログなど。[サービス](./SERVICE.md) の「ログ」）を書くリスナーは、同期でもキューでも、同じ書き方のまま動くようにする。同期とキューの切り替えは、`ShouldQueue` を付けるか外すかだけで済むようにする。
+  - `handle()` で catch しない。同期なら、例外で外側のトランザクションごと巻き戻し、キューなら、上の [厳守] のとおりリトライする。
+  - 同じ記録を何度書いても、1件になるようにする（キューのリトライで重なるため）。
+  - `InteractsWithQueue` を use し、`failed()` で、書けなかったことを知らせる（キューでリトライを使い切ったときに呼ばれる）。
+  - どちらで動かすかは、[サービス](./SERVICE.md) の「ログ」に従い、キューのときのそのほかの要件は、[ドメインロジック](../DOMAIN_LOGIC.md) の処理の整合性に従う。
 
-  理由: Laravel は同期リスナーの例外処理について特定のパターンを規定しておらず、設計判断となる。リスナーは疎結合な副作用を載せる仕組みであり、メインフローの成否を左右するロジックを置くと結合度が上がる。
+  理由: 同期で catch すると、記録がないまま操作だけが確定し、キューで catch すると、リトライされずに記録が欠ける。どちらでも同じ書き方で正しく動くようにしておけば、記録の保存先や負荷に合わせて同期とキューを切り替えても、リスナーを書き直さずに済む。成否をそろえるかどうかはリスナーの実装詳細ではなく機能の仕様なので、呼び出し元に記録の処理を書かず、リスナーに置く。
+
+- **[推奨]** それ以外の同期リスナーで、失敗がメインフローを壊してはならない場合（例: 閲覧数の更新）は、`handle()` 内で catch して `report()` する。リスナーの結果（作ったデータや、決めた値）をメインフローが使うなら、そのロジックは呼び出し元または専用サービスに移す。
+
+  理由: Laravel は同期リスナーの例外処理について特定のパターンを規定しておらず、設計判断となる。リスナーは疎結合な副作用を載せる仕組みであり、メインフローが結果を使うロジックを置くと結合度が上がる。
 
 ```php
-// ✅ 正しい実装：同期の副作用リスナー — handle() 内で catch してメインフローを守る
-class LogActionEventListener
+// ✅ 正しい実装：操作と成否をそろえる記録のリスナー — 同期でもキューでも、このまま動く
+class RecordOperationLogListener // キューで動かすときは、implements ShouldQueue を付けるだけ
 {
-    public function handle(UpdateFundEvent $event): void
+    use InteractsWithQueue;
+
+    public function handle(OperationEvent $event): void
+    {
+        // catch しない：同期なら外側のトランザクションごと巻き戻し、キューならリトライする
+        $this->operationLog->record($event); // 同じ出来事を何度書いても、1件になる
+    }
+
+    public function failed(OperationEvent $event, Throwable $exception): void
+    {
+        report($exception); // キューでリトライを使い切ったら、書けなかったことを知らせる
+    }
+}
+
+// ✅ 正しい実装：同期の副作用リスナー — handle() 内で catch してメインフローを守る
+class IncrementViewCountListener
+{
+    public function handle(DocumentViewed $event): void
     {
         try {
-            $this->addAction->addLoggableAction(...);
+            $this->viewCounter->increment(...);
         } catch (Exception $e) {
             report($e);
         }

@@ -54,7 +54,16 @@ Loops, asynchronous processing, transactions, locks, file operations, caches, an
 - **[Required]** Caches: separate reading and writing the cache and its expiry from the work that builds the value.
 - **[Required]** Exception handling: when an exception needs to be caught, separate the part that catches it and decides whether to continue or stop from the work that may throw. Under which conditions the work throws is part of the work's specification. When catching is permitted, and where logging and responses belong, follow the framework-specific guidelines (for Laravel, [Exception Handling / Logging](./laravel/EXCEPTION_HANDLING.md)).
 - **[Required]** Do not put logic on the control side.
-- **[Required]** For the mechanisms themselves, such as transactions, locks, file operations, and caches (how a lock is taken and released, etc.), use ones built for general use (the framework's features or shared packages). Do not write the mechanism itself for each feature. When a general-purpose one lacks what you need, add it to that general-purpose one. How a feature uses a mechanism (where to take a lock, what to do when it cannot be taken, etc.) may be written for each feature.
+- **[Required]** Consistency of a process: whether an operation and its record (an operation log, an audit log, etc.) must succeed or fail together is decided by the feature's specification. When they must, no record of success is left when the operation fails. Write the record in one of the following ways. How this is achieved depends on where the record is stored (a database, a file, an external service, etc.), but the requirement does not.
+  - Write it together with the operation: when the record fails, the operation fails too, and nothing of the operation's result is left.
+  - Write it later through a queue (asynchronously): meet all of the following.
+    - The specification accepts that, between the commit of the operation and the writing of the record, there are operations without a record.
+    - Store the job that writes the record in the same unit as the operation: when the operation is committed, the job always remains, and when the operation is rolled back, the job does not remain.
+    - Writing the same record several times through retries results in one record.
+    - When the record still cannot be written after the retries run out, notify someone, and decide in advance how to fix it.
+    - When the order of records matters, order them by the time of the operation, etc., not by the order in which they were written.
+- **[Required]** The control side makes an operation and its record succeed or fail together. The work does not contain the recording, and does not know that a record exists.
+- **[Required]** For the mechanisms themselves, such as transactions, locks, file operations, caches, and records (logs) (how a lock is taken and released, how a record is written, etc.), use ones built for general use (the framework's features or shared packages). Do not write the mechanism itself for each feature. When a general-purpose one lacks what you need, add it to that general-purpose one. How a feature uses a mechanism (where to take a lock, what to do when it cannot be taken, etc.) may be written for each feature.
 - **[Required]** Make the work (including per-item work) callable from unit tests: do not make it `private`, or move it to a separate class.
 
 ```text
