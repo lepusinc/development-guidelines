@@ -11,23 +11,28 @@ This document defines guidelines for exception handling and logging in Laravel a
   - Closing files or resources
   - Returning `false` or a fallback value for expected exceptions (business logic branching)
   - Re-throwing with a user-facing message (see "Controller Exception Handling Patterns" below)
-- **[Mandatory]** It is absolutely not permitted to catch and swallow exceptions solely for the purpose of changing UX. Response control must be handled in the Handler.
-- **[Recommended]** If exception responses exist that are not delegated to the Handler, consider revisiting the responsibility boundaries and exception design.
+- **[Mandatory]** It is absolutely not permitted to catch and swallow exceptions solely for the purpose of changing UX. When the response must change depending on the outcome, express the outcome as a return value (see "Pattern 2" below).
+- **[Mandatory]** Keep the Handler limited to generic exceptions: framework and HTTP exceptions (404, 419, 401/403, 422, etc.) and exception types shared across the whole application (such as the user-facing exception in "Pattern 1" below). Do not add branches for a feature's own exceptions to the Handler (`renderable()`, `$dontReport`, `instanceof` checks in `render()`, etc.).
+
+  Why: the Handler is shared by every route. A branch for one feature puts that feature's knowledge in a global place, out of sight of the reader of the controller, and the response changes without any sign in the controller.
+
+- **[Mandatory]** Handle a feature's outcomes as follows.
+  - Expected outcomes that the screen must show (a conflict, a precondition not met, etc.): the service returns the outcome as a value, and the controller branches on it ("Pattern 2" below). Do not throw an exception for the Handler to convert.
+  - Unexpected exceptions: leave them to the default handling (a 500 response and an `ERROR` log). Do not change their status code or log level.
+- **[Recommended]** If a feature seems to need its own exception response, revisit the responsibility boundaries and exception design. The outcome is usually an expected one that should be a return value.
 
 ## Exception Class Design
 
-- **[Mandatory]** Change exception log levels by mapping them in `$levels` in the Handler. Both class names and interface names are accepted as keys.
+- **[Mandatory]** There is currently no mechanism for changing the log level depending on the exception. Keep exceptions that the Handler logs at the default `ERROR` (Laravel does not log framework exceptions such as 404 or 422 by default).
+- **[Mandatory]** If the log level ever needs to depend on the exception, design it as a mechanism before introducing it. Do not add individual exceptions ad hoc to the Handler (`$levels`, etc.).
+
+  Why: when individual exceptions are written in the Handler, which exception is logged at which level is invisible from the feature's code. A failure that should be noticed can also be buried in a lower-level log.
+
 - **[Recommended]** Create custom exception classes for domain-specific errors and express their meaning through the class name (e.g., `PaymentFailedException`, `ResourceNotFoundException`).
 
-```php
-protected $levels = [
-    ValidationException::class  => LogLevel::INFO,
-    WarningLoggable::class      => LogLevel::WARNING,  // interface names are also accepted
-    ExternalApiException::class => LogLevel::ERROR,
-];
-```
-
 ## Log Level Guidelines
+
+Use these levels when writing logs explicitly (business occurrences recorded in an event listener, and diagnostic logs written in the connector; see [Service](./SERVICE.md), "Logging").
 
 | Level | Intended Use |
 | --- | --- |
@@ -38,7 +43,7 @@ protected $levels = [
 
 ## Response
 
-- **[Mandatory]** Centralize HTTP response conversion in `Handler`'s `render()` or `renderable()`.
+- **[Mandatory]** Centralize the conversion of exceptions to HTTP responses in `Handler`'s `render()` or `renderable()`, for generic exceptions only (see "Basic Policy"). The controller builds the response for a feature's own outcomes from the service's return value ("Pattern 2" below).
 - **[Mandatory]** Do not include stack traces or internal information in production responses.
 - **[Required]** Unify the error response format (structure and field names) across the entire application.
 
@@ -48,7 +53,7 @@ Only the following two patterns are permitted when handling exceptions in contro
 
 ### Pattern 1: Re-throw with a user-facing message
 
-Replace the low-level exception message with a user-safe message and re-throw as a user-facing exception. The Handler identifies this exception type and renders a user-facing error response containing the message (the specific HTTP status code and view are Handler-side concerns). Always pass the original exception as `previous` to preserve the stack trace.
+Replace the low-level exception message with a user-safe message and re-throw as a user-facing exception. Use one user-facing exception class shared across the application; do not create one for each feature. The Handler identifies this exception type and renders a user-facing error response containing the message (the specific HTTP status code and view are Handler-side concerns). Always pass the original exception as `previous` to preserve the stack trace.
 
 ```php
 // ✅ Permitted: replace with user-facing message and re-throw
@@ -66,9 +71,9 @@ try {
 }
 ```
 
-### Pattern 2: Service expresses outcome via return value, controller branches (redirect to different page)
+### Pattern 2: Service expresses outcome via return value, controller branches
 
-When a redirect to a different page is needed based on success or failure, express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
+When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
 
 ```php
 // ✅ Permitted: service returns a value expressing the outcome; controller branches
