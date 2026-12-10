@@ -19,6 +19,8 @@ When I/O (DB reads and writes, settings, external APIs, files, sending mail, etc
 - **[Required]** "Load" only fetches data. Put the decisions, building, and calculation on the fetched data in "process". (Filtering and aggregation that can only be done efficiently in the DB may stay in "load".)
 - **[Required]** "Save" only writes the result it is given. Put the decision about what to write in "process". Do not set an entity's state columns directly inside "save" (save the entity after its state was changed through its dedicated methods; see [Domain Model (Entities)](./DOMAIN_MODEL.md)).
 - **[Required]** If the roles cannot be separated, revise the implementation, not the way the test is written.
+- **[Required]** Business processes (reading, processing, saving) and entities neither choose display labels nor format values into display strings. Return results as values (enums, objects, dates, numbers, etc.), and turn them into strings in the display layer.
+- **[Required]** Every output that shapes data for users or outside parties belongs to the display layer: not only screens but also files such as CSV, emails, and PDFs. Business processes do not know the shape of the output. How roles are split inside the display layer follows the framework-specific guidelines (for Laravel, [View](./laravel/VIEW.md)).
 
 ```text
 // Bad: one method loads, decides, and saves
