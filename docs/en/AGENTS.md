@@ -73,7 +73,7 @@ Each rule in the guidelines is classified with one of the following severity lab
 ### 7. Rule Scope
 
 - **[Required]** Apply the rules in the guidelines to newly written code and to the parts whose behavior changes. When a part whose behavior changes does not follow the rules, bring it in line in the same PR.
-- **[Conditional]** When a part whose behavior changes is inside a method that was already large, and bringing it in line would make the change too large, it may be left as it is. Write the reason in the PR description.
+- **[Conditional]** When a part whose behavior changes is inside a method that was already large, and bringing it in line would make the change too large, it may be left as it is. Write the reason in the PR description. This exception does not apply to [Mandatory] rules: bring those in line in the same PR.
 - **[Required]** Do not bring existing code whose behavior does not change in line with the rules in the same PR as a feature change. To bring it in line, make a separate PR, as a refactoring that does not change behavior.
 - When a rule has an exception to this, the rule's document states it.
 

@@ -76,8 +76,8 @@ History::query()
     ->join('accounts', 'accounts.id', '=', 'histories.account_id')
     ->whereIn('accounts.owner_id', $ownerIds)
     ->where('histories.type', HistoryType::Cashback)
-    ->groupBy('accounts.owner_id')
-    ->selectRaw('accounts.owner_id, sum(histories.amount) as total');
+    ->groupBy('histories.account_id')
+    ->selectRaw('histories.account_id, sum(histories.amount) as total');
 
 // 良い例：欲しい行のモデルから組み立て、リレーションを通して集計し、
 // それぞれのモデルの Builder のメソッドを使う

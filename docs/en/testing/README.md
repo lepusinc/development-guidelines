@@ -18,4 +18,4 @@ See the linked documents above for detailed guidelines on each test type.
 ## What Not to Test
 
 - **[Required]** Do not write tests that only confirm that the framework rolls back a transaction (for example, making a write fail with a database trigger and checking that nothing remains). Rolling back is the framework's work, and such tests often rely on database features that differ from production. When the specification requires that nothing remains after a failure, confirm it in a feature test, with one representative operation.
-- Do not test parts that only call an already-tested library either (see "3. Testing" in [Domain Logic](../DOMAIN_LOGIC.md#3-testing)).
+- **[Recommended]** Do not test parts that only call an already-tested library either (see "3. Testing" in [Domain Logic](../DOMAIN_LOGIC.md#3-testing)).

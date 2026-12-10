@@ -130,7 +130,7 @@ class RecordOperationLogListener // to run it through a queue, only add implemen
 
     public function failed(OperationEvent $event, Throwable $exception): void
     {
-        report($exception); // when the queue runs out of retries, notify that the record could not be written
+        report($exception); // when the queue runs out of retries, log that the record could not be written; the project's error-log monitoring notifies someone
     }
 }
 

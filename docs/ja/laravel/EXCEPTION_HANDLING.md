@@ -130,7 +130,7 @@ class RecordOperationLogListener // キューで動かすときは、implements 
 
     public function failed(OperationEvent $event, Throwable $exception): void
     {
-        report($exception); // キューでリトライを使い切ったら、書けなかったことを知らせる
+        report($exception); // キューでリトライを使い切ったら、書けなかったことをログに書く。担当者に知らせるのは、プロジェクトのエラーログの監視
     }
 }
 

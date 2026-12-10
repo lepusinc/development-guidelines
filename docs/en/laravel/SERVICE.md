@@ -163,7 +163,8 @@ The general principles are in [Concurrency Control](../CONCURRENCY.md). In Larav
 | No row exists yet (e.g., "create"), and duplicates must not be made | A unique constraint added in a migration (`unique()`), with `Cache::lock()` on top of it when needed |
 | Run a whole unit of work spanning several rows or tables one at a time | `Cache::lock()` |
 | Keep a scheduled command from running at the same time | The scheduler's `withoutOverlapping()` (and `onOneServer()` with several servers) |
-| Keep queued jobs from running at the same time | The `WithoutOverlapping` job middleware, or `ShouldBeUnique` |
+| Keep queued jobs from running at the same time | The `WithoutOverlapping` job middleware, with a lock lifetime (`expireAfter()`) longer than the job takes |
+| Keep the same job from being queued again while one is waiting or running | `ShouldBeUnique`. It does not keep two runs from overlapping: when a job runs past `retry_after`, another worker takes it again |
 
 - **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "2. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
 - **[Recommended]** Separate the lock from the work done while holding it not only into different methods but into different classes: the class that takes the lock only takes it and calls the work, and the work is a class of its own that does not know how the lock was taken.
@@ -195,8 +196,8 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
   - The outer transaction encloses the inner transaction and the dispatch of the event. Dispatch the event after leaving the inner transaction.
   - Do not make the event or the listener run, or be queued, after the commit (`ShouldDispatchAfterCommit`, `ShouldHandleEventsAfterCommit`, the queue's `after_commit`, etc.). That happens after the outermost commit, so the record or the job ends up outside the outer transaction.
   - Take locks that are taken outside transactions, such as `Cache::lock()`, outside the outer transaction.
-  - Write the record synchronously only when it is written to the same database as the data. Write the listener following "Event Listener Exception Handling" in [Exception Handling / Logging](./EXCEPTION_HANDLING.md).
-  - When the record is written later through a queue (including when it is written somewhere other than the database), put the job in a queue in the same database as the operation (the `database` driver), inside the outer transaction. The other requirements follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
+  - Write the record synchronously only when it is written through the same database connection as the data, so that it is committed in the same transaction. Write the listener following "Event Listener Exception Handling" in [Exception Handling / Logging](./EXCEPTION_HANDLING.md).
+  - When the record is written later through a queue (including when it is written somewhere other than the database), put the job, inside the outer transaction, in a queue of the `database` driver that uses the same database connection as the operation (the queue's `connection` in `config/queue.php`). The other requirements follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
 - **[Required]** Write records with the shared listener and the shared mechanism. Do not create a dedicated handler or a way of recording for each feature. When something is missing (writing several records for one occurrence, etc.), add it to the shared mechanism.
 - **[Mandatory]** Write diagnostic logs in the connector. Do not invent a way of logging for each class.
   - Receive the logger as the PSR-3 `Psr\Log\LoggerInterface` (through the constructor, or set it with `LoggerAwareInterface` and `LoggerAwareTrait`). If the project has a shared interface or trait for logging, use it.
