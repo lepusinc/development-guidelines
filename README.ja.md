@@ -32,6 +32,7 @@
   - [例外ルール](docs/ja/DEPENDENCIES_GUIDELINES.md#8-例外ルールexception-rules)
 - [ドメインモデル（エンティティ）](docs/ja/DOMAIN_MODEL.md)
 - [ドメインロジック（読み込み・処理・保存）](docs/ja/DOMAIN_LOGIC.md)
+- [クラスの設計](docs/ja/CLASS_DESIGN.md)
 
 ### プルリクエストテンプレート
 

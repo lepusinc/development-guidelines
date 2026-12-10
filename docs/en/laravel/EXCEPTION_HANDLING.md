@@ -28,7 +28,7 @@ This document defines guidelines for exception handling and logging in Laravel a
 
   Why: when individual exceptions are written in the Handler, which exception is logged at which level is invisible from the feature's code. A failure that should be noticed can also be buried in a lower-level log.
 
-- **[Recommended]** Create custom exception classes for domain-specific errors and express their meaning through the class name (e.g., `PaymentFailedException`, `ResourceNotFoundException`).
+- **[Recommended]** Create custom exception classes for domain-specific errors and express their meaning through the class name (e.g., `PaymentFailedException`, `ResourceNotFoundException`). This does not apply to Eloquent models: a model does not throw custom exceptions (see [Domain Model (Entities)](../DOMAIN_MODEL.md)).
 
 ## Log Level Guidelines
 
@@ -76,11 +76,11 @@ try {
 When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
 
 ```php
-// ✅ Permitted: service returns a value expressing the outcome; controller branches
+// ✅ Permitted: service returns the outcome and its reason as values; controller branches
 $result = $updateService->save($fund, $values);
 if ($result->failed()) {
     return redirect()->route('admin.fund.other', $fund->id)
-        ->with(['warning' => $result->errorMessage()]);
+        ->with(['warning' => $this->updateFailureFormatter->format($result->reason())]);
 }
 
 // ❌ Prohibited: controller catches exception and controls redirect target

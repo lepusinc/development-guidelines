@@ -5,7 +5,6 @@ This document defines guidelines for designing and implementing Eloquent models 
 ## 1. Type Safety
 
 - **[Mandatory]** For values stored as specific strings in DB columns, such as `type` or `status`, create a dedicated Enum and configure a cast. The model holds the value as the Enum (do not compare or pass it around as a raw string).
-  - Applies to newly created models and columns. Do not fix existing code that does not meet this rule in the same PR as a feature change; fix it in a separate PR as a refactoring that does not change behavior.
 
 ## 2. Query Builder
 
@@ -70,7 +69,6 @@ ParentModel::query()
 - **[Required]** When a Builder method or a scope needs the table name on a column (for example, because the query joins a table that has a column with the same name), add it with `qualifyColumn()` (`$this->qualifyColumn()` in a custom Builder, `$query->qualifyColumn()` in a scope). Do not write the table name as a string (`'histories.created_at'`): the table name would be held in another place besides the model.
 - **[Required]** Do not join a related table to filter or aggregate by it. Go through the relation (`whereHas()`, `withSum()`, `withCount()`, `withExists()`, etc.) and use the related model's Builder methods (or scopes) inside the closure. A join holds the table names and the join condition in another place besides the relation, and the conditions on the related table cannot be kept in that model's Builder.
 - **[Conditional]** A join is allowed only when the query cannot be written through relations, or when a measured performance problem requires it. Write the reason in a comment.
-- These two rules apply to newly written code. Fix existing code in a separate PR, as a refactoring that does not change behavior.
 
 ```php
 // Bad: joins with string table names and writes the conditions on both tables as strings

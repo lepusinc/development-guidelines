@@ -28,7 +28,7 @@
 
   理由: Handler に個別に書くと、どの例外がどのレベルで残るかが、機能のコードから見えなくなる。気づくべき障害が、低いレベルのログに埋もれるおそれもある。
 
-- **[推奨]** ドメイン固有のエラーにはカスタム例外クラスを作成し、例外の意味をクラス名で表現する（例：`PaymentFailedException`、`ResourceNotFoundException`）。
+- **[推奨]** ドメイン固有のエラーにはカスタム例外クラスを作成し、例外の意味をクラス名で表現する（例：`PaymentFailedException`、`ResourceNotFoundException`）。ただし、Eloquent モデルには当てはめない。モデルでは、独自の例外を投げない（[ドメインモデル（エンティティ）](../DOMAIN_MODEL.md) 参照）。
 
 ## ログレベルの基準
 
@@ -76,11 +76,11 @@ try {
 結果によってレスポンスを変える必要がある場合（別の画面へのリダイレクト、同じ画面でのエラーメッセージ、JSON のエラー本文など）は、例外ではなく返り値で成否を表現し、コントローラはその値で分岐する。返り値の具体的な形（Result オブジェクト・DTO・タプル・enum・`null` とオブジェクトの組み合わせ、など）は実装詳細であり、重要なのは成否を throw ではなく値として運ぶこと。
 
 ```php
-// ✅ 許容：サービスが成否を表現する値を返し、コントローラが分岐
+// ✅ 許容：サービスが成否と理由を値で返し、コントローラが分岐
 $result = $updateService->save($fund, $values);
 if ($result->failed()) {
     return redirect()->route('admin.fund.other', $fund->id)
-        ->with(['warning' => $result->errorMessage()]);
+        ->with(['warning' => $this->updateFailureFormatter->format($result->reason())]);
 }
 
 // ❌ 禁止：コントローラで例外をキャッチしてリダイレクト先を制御する

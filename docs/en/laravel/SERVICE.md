@@ -123,11 +123,15 @@ $snapshot = (new InvestorSnapshotBuilder())->build($investor);
 
 ## Service Classes
 
-- **[Required]** Make one connector class (see "Load, Process, Save" above) per operation. Do not put several operations on the same data (create, update, finalize, delete, publish, etc.) in one class. Two operations that only switch the same thing on and off (publish and unpublish) may share a class. Each class receives only what its operation uses.
+- **[Required]** Define methods for several operations in one service class only when every method uses exactly the same properties and only the behavior differs. If a property is used by only some of the methods, split the class. Do not get around this rule by receiving dependencies as method arguments.
 
-  Why: when one class holds several operations, its name does not tell which operations it has, and what only one operation uses is mixed with what the others use.
+  Why: when what only some operations use is mixed in, it is no longer visible which operation depends on what. Tests also have to prepare things that the operation under test does not use.
 
-- **[Required]** Name the class after the operation it performs (for example, `CreateClosing`, `FinalizeClosing`, `PublishClosing`). Do not give a class a name that covers only some of what it does.
+- **[Required]** Make the class name tell all the operations that the class has (for example, `CreateClosing`, `FinalizeClosing`; `ClosingPublication` if it has both publish and unpublish). If no name can cover all of them, split the class.
+- **[Required]** In a service class, do not get objects with `app()` (the same applies to `resolve()`, `App::make()`, etc.). Receive the objects you need from outside (through the constructor, etc.) and hold them as properties.
+
+  Why: when the behavior is switched by the class it delegates to, switch it by the object set to the property. If the class gets the object with `app()` inside itself, the switch happens through the container's bindings, and the place that builds the service class cannot see which class it delegates to. Switching it in tests also requires changing the container's bindings.
+
 - **[Required]** Place service classes in the namespace of the feature (`App\Services\<Feature>\`). Do not place them by who uses the screen (`App\Services\Admin\`, etc.). A namespace named after a kind of user is for the services that operate on that user itself (for example, managing administrator accounts).
 
 ## Transactions
@@ -137,7 +141,7 @@ Use a transaction to keep the data consistent: a set of writes that must all be 
 - **[Mandatory]** Make a transaction for data consistency cover the set of writes that must succeed or fail together (for example, inserting a record and saving its ID on the row that refers to it). Encapsulate it in the service that performs those writes: the service opens it with `DB::transaction()` itself, whether it is called from a controller, a command, or a job, or from inside another service. Do not rely on the caller to open it.
   - Inside another transaction, Laravel runs `DB::transaction()` as a savepoint. An exception other than a concurrency error rolls back to the savepoint and is thrown again. Because exceptions are not caught inside a transaction (see the rule below), it reaches the outermost `DB::transaction()`, which rolls back everything. On a concurrency error such as a deadlock or a lock wait timeout, Laravel also throws the exception up to the outermost transaction, which rolls back everything; only the outermost transaction retries. A service's own writes are therefore applied all together or not at all, whether it is the outermost transaction or not. A caller that is not inside a transaction may catch the exception and continue; then only the writes of the service it called are rolled back.
   - When a service calls another service, each service opens the transaction that its own writes need. The connector's transaction ("Load, Process, Save" above) is the one for the writes it connects; it does not replace the transactions of the services it calls.
-- **[Required]** Open a transaction with `DB::transaction()`. In new code, do not write `DB::beginTransaction()`, `DB::commit()`, and `DB::rollBack()` by hand: the start and the end of the transaction end up apart, and rolling back needs a `catch`. Fix existing code that writes them by hand in a separate PR, as a refactoring that does not change behavior.
+- **[Required]** Open a transaction with `DB::transaction()`. Do not write `DB::beginTransaction()`, `DB::commit()`, and `DB::rollBack()` by hand: the start and the end of the transaction end up apart, and rolling back needs a `catch`.
 - **[Required]** Do not catch exceptions (do not write `catch`) in the callback passed to `DB::transaction()` or in the methods it calls as its work: do not swallow them, rethrow them, or wrap them in another exception and throw it. When an exception needs handling, catch it outside the transaction.
   - `try … finally` without `catch`, for cleanup, is fine.
   - So that the failed item can be identified, the code that throws gives the exception the information needed (IDs, etc.).
@@ -156,11 +160,11 @@ When you use a lock, choose it by what you need to protect.
 | A process that reads an existing row, decides based on its content, then writes (e.g., check the state, then update or delete) | A row lock (`SELECT ... FOR UPDATE`) |
 | A process for which no row exists yet, or a whole unit of work spanning several rows or tables that must run one at a time | `Cache::lock()` |
 
-- **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "3. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
+- **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "2. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
 - **[Recommended]** Separate the lock from the work done while holding it not only into different methods but into different classes: the class that takes the lock only takes it and calls the work, and the work is a class of its own that does not know how the lock was taken.
 - **[Recommended]** A process that decides based on a row's content and then writes should lock that row and reload it inside a transaction before deciding (when deciding on a value read without a lock, another transaction can commit between the decision and the write).
 - **[Required]** Whether a process must not let a race break data integrity is decided by the feature's specification. When the specification requires it, protect the data with a row lock or a database constraint (a unique constraint, a conditional update, etc.).
-- **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. (Projects that do not use this package are out of scope.)
+- **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. How to use it is in the [package's repository](https://github.com/lepusinc/laravel-foundation). (Projects that do not use this package are out of scope.)
 - **[Required]** When locking several rows, lock them in the same order in every process (to prevent deadlocks).
 - **[Required]** Do not make `Cache::lock()` the last line of defense for data correctness. It is released when its lifetime expires and is not tied to the transaction. Make a database constraint (such as a unique constraint) or a row lock the last line of defense, and put `Cache::lock()` on top of it.
 - **[Required]** Use `Cache::lock()` as follows.
@@ -171,31 +175,12 @@ When you use a lock, choose it by what you need to protect.
 - **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
 
 ```php
-// ❌ Bad: the decision and the save are written directly inside the transaction closure, and it decides on a state read without a lock (another process can finalize after the check)
-DB::transaction(function () use ($closing): void {
-    $closing = Closing::query()->findOrFail($closing->id);
-    if ($closing->isFinalized()) {
-        throw new ClosingNotEditableException($closing);
-    }
-    $closing->rows()->delete();
-});
-
-// ✅ Good: control (transaction and lock) is separated from content (deleteRows); lock the row, reload it, then decide
-DB::transaction($this->lockForUpdate->withModel($closing, function (Closing $locked): void {
-    $this->deleteRows($locked); // the work checks canDelete() on the locked row, then deletes
-}));
-
 // ✅ Good: for "create" (no row yet), a unique constraint is the last line of defense, and Cache::lock() guards the whole process
 // Call this method from a place that is not inside any transaction (inside an outer transaction, the lock would be released before the commit)
-$lock = Cache::store('database')->lock('closing:create', 600);
-if (! $lock->get()) {
-    return CreateResult::inProgress(); // reject without waiting
-}
-try {
-    return DB::transaction(fn () => $this->createClosing($year)); // year has a unique constraint
-} finally {
-    $lock->release(); // release after the commit
-}
+$result = Cache::store('database')->lock('closing:create', 600)
+    ->get(fn () => DB::transaction(fn () => $this->createClosing($year))); // released after the commit; year has a unique constraint
+
+return $result === false ? CreateResult::inProgress() : $result; // when the lock cannot be taken, stop without waiting
 ```
 
 ## Logging
