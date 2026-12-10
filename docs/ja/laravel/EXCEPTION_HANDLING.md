@@ -130,7 +130,9 @@ class RecordOperationLogListener // キューで動かすときは、implements 
 
     public function failed(OperationEvent $event, Throwable $exception): void
     {
-        report($exception); // キューでリトライを使い切ったら、書けなかったことをログに書く。担当者に知らせるのは、プロジェクトのエラーログの監視
+        // キューでリトライを使い切ったら、書けなかったことをログに書く。担当者に知らせるのは、プロジェクトのエラーログの監視
+        // 共通の例外で包む：Handler がログに書かない例外がある（イベントのモデルが削除されていたときの ModelNotFoundException など）
+        report(new OperationLogFailedException($event, previous: $exception));
     }
 }
 

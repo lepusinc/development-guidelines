@@ -173,6 +173,11 @@ The general principles are in [Concurrency Control](../CONCURRENCY.md). In Larav
   - Use a store shared by all application servers (the `file` store is per server).
   - Make the lifetime comfortably longer than the time the process takes.
   - Acquire the lock outside the transaction and release it after the commit. Call the code that takes the lock from a place that is not inside any transaction (the outermost part of the coordinator). When it is called from inside an outer transaction, the inner `DB::transaction()` does not commit, and the lock is released before the outer commit. When an outer transaction is needed, the caller that owns that outer transaction takes the lock.
+- **[Required]** Use the `WithoutOverlapping` job middleware as follows.
+  - Use a lock store shared by all workers (the same as `Cache::lock()`).
+  - Make the key identify the target (`new WithoutOverlapping($accountId)`). When jobs of different classes work on the same target, give them the same key and `shared()`: by default, the lock is separate for each class.
+  - Set the lock lifetime (`expireAfter()`) longer than the job takes.
+  - A job that cannot take the lock is released back to the queue, and that counts as an attempt. Decide `tries` or `retryUntil()` (and the delay, `releaseAfter()`) so that a waiting job does not fail before it runs. When skipping the job is fine, use `dontRelease()`.
 - **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
 
 ```php
