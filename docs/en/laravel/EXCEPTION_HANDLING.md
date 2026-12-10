@@ -7,9 +7,9 @@ This document defines guidelines for exception handling and logging in Laravel a
 - **[Mandatory]** Centralize exception responses, command output, and logging in `app/Exceptions/Handler.php` (HTTP via `render()`, console via `renderForConsole()`, logging via `report()`). Do not catch exceptions within application code for the purpose of handling responses or logging.
 - **[Mandatory]** Never catch `Throwable` in application-layer code. `Throwable` includes `Error` classes (`TypeError`, `ParseError`, `OutOfMemoryError`, etc.) that represent unrecoverable programming or runtime failures; these must propagate to the global exception handler (`App\Exceptions\Handler`) for centralized logging and response control. Application-layer `try`/`catch` must target `Exception` or a more specific subclass only. (Receiving `Throwable` as a parameter — e.g., the `failed(Event $event, Throwable $exception)` signature defined by Laravel — is not catching and is fine.)
 - The following uses of exception catching are permitted:
-  - Rolling back transactions
+  - Rolling back transactions (only in existing code that writes `DB::beginTransaction()` by hand; new code uses `DB::transaction()`, see "Transactions" in [Service](./SERVICE.md))
   - Closing files or resources
-  - Returning `false` or a fallback value for expected exceptions (business logic branching)
+  - Returning `false` or a fallback value for expected exceptions (business logic branching), outside the callback of `DB::transaction()` (see "Transactions" in [Service](./SERVICE.md))
   - Re-throwing with a user-facing message (see "Controller Exception Handling Patterns" below)
 - **[Mandatory]** It is absolutely not permitted to catch and swallow exceptions solely for the purpose of changing UX. When the response must change depending on the outcome, express the outcome as a return value (see "Pattern 2" below).
 - **[Mandatory]** Keep the Handler limited to generic exceptions: framework and HTTP exceptions (404, 419, 401/403, 422, etc.) and exception types shared across the whole application (such as the user-facing exception in "Pattern 1" below). Do not add branches for a feature's own exceptions to the Handler (`renderable()`, `$dontReport`, `instanceof` checks in `render()`, etc.).
