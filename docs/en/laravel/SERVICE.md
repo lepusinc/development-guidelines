@@ -153,25 +153,25 @@ Use a transaction to keep the data consistent: a set of writes that must all be 
 
 ## Concurrency Control (Locks)
 
-When you use a lock, choose it by what you need to protect.
+The general principles are in [Concurrency Control](../CONCURRENCY.md). In Laravel, apply them as follows.
 
-| What to protect | What to use |
+| Case | What to use |
 | --- | --- |
-| A process that reads an existing row, decides based on its content, then writes (e.g., check the state, then update or delete) | A row lock (`SELECT ... FOR UPDATE`) |
-| A process for which no row exists yet, or a whole unit of work spanning several rows or tables that must run one at a time | `Cache::lock()` |
+| Stop a save when someone else changed the same data after the screen was opened | `HasRowFingerprint` (row fingerprint) from `lepusinc/laravel-foundation`: give it to the screen, and compare it when saving, inside a row lock |
+| Read an existing row, decide on its content, then write | A row lock: `LockForUpdate` from `lepusinc/laravel-foundation` |
+| One update statement is enough (decrease a remaining count, move a state, etc.) | A conditional `update()` (`->where(...)->update(...)`). For a state column, do it inside the model's dedicated method |
+| No row exists yet (e.g., "create"), and duplicates must not be made | A unique constraint added in a migration (`unique()`), with `Cache::lock()` on top of it when needed |
+| Run a whole unit of work spanning several rows or tables one at a time | `Cache::lock()` |
+| Keep a scheduled command from running at the same time | The scheduler's `withoutOverlapping()` (and `onOneServer()` with several servers) |
+| Keep queued jobs from running at the same time | The `WithoutOverlapping` job middleware, or `ShouldBeUnique` |
 
 - **[Required]** Put locks and transactions (the control) in the coordinator, and separate them from the decisions and saving done inside (the content) as different methods (see "2. Separate Control Mechanisms from the Work They Run" in [Domain Logic](../DOMAIN_LOGIC.md)). This separation of roles matters more than whether a lock exists.
 - **[Recommended]** Separate the lock from the work done while holding it not only into different methods but into different classes: the class that takes the lock only takes it and calls the work, and the work is a class of its own that does not know how the lock was taken.
-- **[Recommended]** A process that decides based on a row's content and then writes should lock that row and reload it inside a transaction before deciding (when deciding on a value read without a lock, another transaction can commit between the decision and the write).
-- **[Required]** Whether a process must not let a race break data integrity is decided by the feature's specification. When the specification requires it, protect the data with a row lock or a database constraint (a unique constraint, a conditional update, etc.).
-- **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. How to use it is in the [package's repository](https://github.com/lepusinc/laravel-foundation). (Projects that do not use this package are out of scope.)
-- **[Required]** When locking several rows, lock them in the same order in every process (to prevent deadlocks).
-- **[Required]** Do not make `Cache::lock()` the last line of defense for data correctness. It is released when its lifetime expires and is not tied to the transaction. Make a database constraint (such as a unique constraint) or a row lock the last line of defense, and put `Cache::lock()` on top of it.
+- **[Required]** When taking a row lock, use `Lepus\Laravel\Foundation\Database\LockForUpdate` from `lepusinc/laravel-foundation`. Do not write `lockForUpdate()` directly in services. The class makes the start of the transaction and the lock appear at the same place, and throws when called outside a transaction. How to use it is in the [package's documentation](https://github.com/lepusinc/laravel-foundation/blob/main/docs/locks.md). (Projects that do not use this package are out of scope.)
 - **[Required]** Use `Cache::lock()` as follows.
   - Use a store shared by all application servers (the `file` store is per server).
   - Make the lifetime comfortably longer than the time the process takes.
   - Acquire the lock outside the transaction and release it after the commit. Call the code that takes the lock from a place that is not inside any transaction (the outermost part of the coordinator). When it is called from inside an outer transaction, the inner `DB::transaction()` does not commit, and the lock is released before the outer commit. When an outer transaction is needed, the caller that owns that outer transaction takes the lock.
-  - Decide what happens when the lock cannot be acquired (how long to wait, or reject at once), and make the reason visible to the user.
 - **[Required]** Do not write database named locks (such as MySQL `GET_LOCK`) directly in SQL.
 
 ```php

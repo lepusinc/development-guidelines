@@ -16,6 +16,7 @@ This repository contains the engineering team's documentation standards, review 
 | [Domain Model (Entities)](./DOMAIN_MODEL.md) | Entity state and lifecycle — state changes only through dedicated methods |
 | [Domain Logic (Load, Process, Save)](./DOMAIN_LOGIC.md) | Separate I/O from logic and control mechanisms from the work they run — logic is unit-tested without I/O |
 | [Class Design](./CLASS_DESIGN.md) | Class design in general — methods that only update the object return the object itself |
+| [Concurrency Control](./CONCURRENCY.md) | Which mechanism (optimistic, row lock, conditional update, unique constraint, exclusive lock) protects data from concurrent work |
 | [Laravel Guidelines](./laravel/AGENTS.md) | Laravel-specific rules — only when the target project uses Laravel |
 | [Testing Guidelines](./testing/AGENTS.md) | Unit/feature test scope, validation testing responsibility |
 
