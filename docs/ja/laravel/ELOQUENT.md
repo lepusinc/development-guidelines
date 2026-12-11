@@ -71,7 +71,8 @@ ParentModel::query()
 - **[条件付き]** join は、リレーションを通しては書けないとき、または、測った性能の問題がそれを求めるときにだけ使ってよい。理由をコメントに書く。
 
 ```php
-// 悪い例：文字列のテーブル名で join し、両方のテーブルへの条件を文字列で書いている
+// 悪い例：文字列のテーブル名で join し、両方のテーブルへの条件を文字列で書いている。
+// join した側のモデルのグローバルスコープ（SoftDeletes など）も効かない
 History::query()
     ->join('accounts', 'accounts.id', '=', 'histories.account_id')
     ->whereIn('accounts.owner_id', $ownerIds)

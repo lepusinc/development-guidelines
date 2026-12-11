@@ -71,7 +71,8 @@ ParentModel::query()
 - **[Conditional]** A join is allowed only when the query cannot be written through relations, or when a measured performance problem requires it. Write the reason in a comment.
 
 ```php
-// Bad: joins with string table names and writes the conditions on both tables as strings
+// Bad: joins with string table names and writes the conditions on both tables as strings;
+// the joined model's global scopes (such as SoftDeletes) are not applied either
 History::query()
     ->join('accounts', 'accounts.id', '=', 'histories.account_id')
     ->whereIn('accounts.owner_id', $ownerIds)
