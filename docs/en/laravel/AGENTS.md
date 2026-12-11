@@ -17,3 +17,5 @@ If these guidelines conflict with the general guidelines (directly under `docs/e
 - [Routing](./ROUTING.md) — Naming conventions, design, and security guidelines for routing
 - [Repository](./REPOSITORY.md) — Design guidelines for the repository layer
 - [Service](./SERVICE.md) — Design guidelines for the service layer
+- [View (Display)](./VIEW.md) — Formatters, Blade components, and display text
+- [Package Development](./PACKAGE.md) — Guidelines for packages developed with Orchestra Testbench

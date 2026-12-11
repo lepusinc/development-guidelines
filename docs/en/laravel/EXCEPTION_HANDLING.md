@@ -28,7 +28,7 @@ This document defines guidelines for exception handling and logging in Laravel a
 
   Why: when individual exceptions are written in the Handler, which exception is logged at which level is invisible from the feature's code. A failure that should be noticed can also be buried in a lower-level log.
 
-- **[Recommended]** Create custom exception classes for domain-specific errors and express their meaning through the class name (e.g., `PaymentFailedException`, `ResourceNotFoundException`).
+- **[Recommended]** Create custom exception classes for domain-specific errors and express their meaning through the class name (e.g., `PaymentFailedException`, `ResourceNotFoundException`). This does not apply to Eloquent models: a model does not throw custom exceptions (see [Domain Model (Entities)](../DOMAIN_MODEL.md)).
 
 ## Log Level Guidelines
 
@@ -76,11 +76,11 @@ try {
 When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
 
 ```php
-// ✅ Permitted: service returns a value expressing the outcome; controller branches
+// ✅ Permitted: service returns the outcome and its reason as values; controller branches
 $result = $updateService->save($fund, $values);
 if ($result->failed()) {
     return redirect()->route('admin.fund.other', $fund->id)
-        ->with(['warning' => $result->errorMessage()]);
+        ->with(['warning' => $this->updateFailureFormatter->format($result->reason())]);
 }
 
 // ❌ Prohibited: controller catches exception and controls redirect target
@@ -104,18 +104,46 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
 
   Why: exceptions propagate back to the dispatch site only for synchronous listeners, so the try/catch runs only while every listener is synchronous. The moment any listener adds `implements ShouldQueue`, the catch silently stops being invoked. This means the try/catch implicitly depends on the listener's execution mode (sync vs queued), which is an implementation detail. Laravel's official docs do not prescribe this — it is a design principle of this project.
 
-- **[Recommended]** For synchronous listeners, if the listener is a side-effect whose failure must not break the main flow (e.g., audit logging), catch inside `handle()` and `report()` the exception. If the listener's success is critical to the main flow, move the logic into the caller or a dedicated service.
+- **[Required]** A listener that writes a record that must succeed or fail together with the operation (an operation log, an audit log, etc.; see "Logging" in [Service](./SERVICE.md)) works the same way, written as it is, whether it runs synchronously or through a queue. Switching between the two only takes adding or removing `ShouldQueue`.
+  - Do not catch in `handle()`. When synchronous, the exception rolls back the whole outer transaction; when queued, it is retried as in the [Mandatory] rule above.
+  - Writing the same record several times results in one record (queue retries repeat it).
+  - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries. It is not called for a job that fails because the event cannot be restored, such as when a model in the event was deleted. See Laravel's [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) and [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events)).
+  - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
+  - Before switching to a queue, prepare what running on a queue needs (such as notification of failed jobs) as general rules and mechanisms. Keep the listener written so that it does not change at that point.
 
-  Why: Laravel does not prescribe a pattern for synchronous listener exceptions — it is a design judgment. Listeners are intended for loosely coupled side-effects; logic whose success the main flow depends on does not belong in a listener.
+  Why: catching in a synchronous listener commits the operation without its record, and catching in a queued listener stops the retries and loses the record. When the same code works correctly both ways, switching between synchronous and queued to suit the record's destination or load does not require rewriting the listener. Whether they must succeed or fail together is a matter of the feature's specification, not the listener's implementation detail, so the recording stays in the listener rather than in the caller.
+
+- **[Recommended]** For other synchronous listeners, if the listener is a side-effect whose failure must not break the main flow (e.g., updating a view count), catch inside `handle()` and `report()` the exception. If the main flow uses the listener's result (data it creates, or a value it decides), move the logic into the caller or a dedicated service.
+
+  Why: Laravel does not prescribe a pattern for synchronous listener exceptions — it is a design judgment. Listeners are intended for loosely coupled side-effects; logic whose result the main flow uses does not belong in a listener.
 
 ```php
-// ✅ Correct: synchronous side-effect listener — catch inside handle() to protect the main flow
-class LogActionEventListener
+// ✅ Correct: a listener for a record that must succeed or fail together with the operation — works as it is, synchronous or queued
+class RecordOperationLogListener // to run it through a queue, only add implements ShouldQueue
 {
-    public function handle(UpdateFundEvent $event): void
+    use InteractsWithQueue;
+
+    public function handle(OperationEvent $event): void
+    {
+        // No catch: when synchronous, it rolls back the whole outer transaction; when queued, it is retried
+        $this->operationLog->record($event); // writing the same occurrence several times results in one record
+    }
+
+    public function failed(OperationEvent $event, Throwable $exception): void
+    {
+        // When the queue runs out of retries, log that the record could not be written; the project's error-log monitoring notifies someone.
+        // Wrap it in the shared exception: the Handler does not log some exceptions (such as ModelNotFoundException)
+        report(new OperationLogFailedException($event, previous: $exception));
+    }
+}
+
+// ✅ Correct: synchronous side-effect listener — catch inside handle() to protect the main flow
+class IncrementViewCountListener
+{
+    public function handle(DocumentViewed $event): void
     {
         try {
-            $this->addAction->addLoggableAction(...);
+            $this->viewCounter->increment(...);
         } catch (Exception $e) {
             report($e);
         }

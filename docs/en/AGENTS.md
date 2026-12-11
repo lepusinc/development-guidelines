@@ -15,6 +15,8 @@ This repository contains the engineering team's documentation standards, review 
 | [Dependencies Guidelines](./DEPENDENCIES_GUIDELINES.md) | Evaluating and selecting third-party packages |
 | [Domain Model (Entities)](./DOMAIN_MODEL.md) | Entity state and lifecycle — state changes only through dedicated methods |
 | [Domain Logic (Load, Process, Save)](./DOMAIN_LOGIC.md) | Separate I/O from logic and control mechanisms from the work they run — logic is unit-tested without I/O |
+| [Class Design](./CLASS_DESIGN.md) | Class design in general — methods that only update the object return the object itself |
+| [Concurrency Control](./CONCURRENCY.md) | Which mechanism (optimistic, row lock, conditional update, unique constraint, exclusive lock) protects data from concurrent work |
 | [Laravel Guidelines](./laravel/AGENTS.md) | Laravel-specific rules — only when the target project uses Laravel |
 | [Testing Guidelines](./testing/AGENTS.md) | Unit/feature test scope, validation testing responsibility |
 
@@ -47,7 +49,7 @@ This repository contains the engineering team's documentation standards, review 
 
 ### 4. Patterns & Conventions
 
-- **Single Responsibility Principle**: Bug fixes and refactoring should be separate PRs (except minimal, behavior-preserving refactoring).
+- **Single Responsibility Principle**: Bug fixes and refactoring should be separate PRs (except minimal, behavior-preserving refactoring, and bringing the parts whose behavior changes in line with the guidelines; see "7. Rule Scope" below).
 - **RACI matrix**: Developer (implementation/tests), Reviewer/Tech Lead (quality/design/risk), QA/PM (AC definition/validation).
 - **Test-first for bug fixes**: Reproduction test → fix → regression check.
 
@@ -67,6 +69,13 @@ Each rule in the guidelines is classified with one of the following severity lab
 - All documentation is available in both English (`docs/en/`) and Japanese (`docs/ja/`).
 - Reference the appropriate language version for PRs and reviews.
 - When bilingual text is provided, list English first, then Japanese.
+
+### 7. Rule Scope
+
+- **[Required]** Apply the rules in the guidelines to newly written code and to the parts whose behavior changes. When a part whose behavior changes does not follow the rules, bring it in line in the same PR.
+- **[Conditional]** When a part whose behavior changes is inside a method that was already large, and bringing it in line would make the change too large, it may be left as it is. Write the reason and the ticket for bringing it in line (ticket URL or key) in the PR description, as for deferring a [Required] fix. This exception does not apply to [Mandatory] rules: bring those in line in the same PR.
+- **[Required]** Do not bring existing code whose behavior does not change in line with the rules in the same PR as a feature change. To bring it in line, make a separate PR, as a refactoring that does not change behavior.
+- When a rule has an exception to this, the rule's document states it.
 
 ---
 

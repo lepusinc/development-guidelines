@@ -2,14 +2,7 @@
 
 This document defines framework-independent guidelines for structuring business logic. Separate I/O (loading and saving data) from the logic you write (processing data), so that the logic can be unit-tested without I/O. How to apply them in Laravel is in [Service](./laravel/SERVICE.md). Rules for testing are in [Unit Test Guidelines](./testing/UNIT_TEST.md).
 
-## 1. Scope
-
-- **[Required]** Apply these rules to newly written code.
-- **[Required]** Do not restructure existing code to follow these rules in the same PR as a feature change. Fix it in a separate PR, as a refactoring that does not change behavior.
-- **[Required]** When adding a feature to an existing method, write the added logic in a form that follows these rules (a separate method or class that uses no I/O) and call it from the existing method. Do not re-split the roles of the existing part in the same PR.
-- These rules apply when the logic decides, builds, or calculates something based on the loaded data. Logic that only loads data and writes it as is has no "process" role, so these rules do not apply to it.
-
-## 2. Separate I/O from Logic
+## 1. Separate I/O from Logic
 
 When I/O (DB reads and writes, settings, external APIs, files, sending mail, etc.) and logic (decisions, building, calculation) are mixed in one method, the logic cannot be tested without I/O. It also cannot be reused when only the data source differs (for example, a screen and a data migration that must produce the same result). Therefore, split business logic into the following three roles.
 
@@ -26,6 +19,8 @@ When I/O (DB reads and writes, settings, external APIs, files, sending mail, etc
 - **[Required]** "Load" only fetches data. Put the decisions, building, and calculation on the fetched data in "process". (Filtering and aggregation that can only be done efficiently in the DB may stay in "load".)
 - **[Required]** "Save" only writes the result it is given. Put the decision about what to write in "process". Do not set an entity's state columns directly inside "save" (save the entity after its state was changed through its dedicated methods; see [Domain Model (Entities)](./DOMAIN_MODEL.md)).
 - **[Required]** If the roles cannot be separated, revise the implementation, not the way the test is written.
+- **[Required]** Business processes (reading, processing, saving) and entities neither choose display labels nor format values into display strings. Return results as values (enums, objects, dates, numbers, etc.), and turn them into strings in the display layer.
+- **[Required]** Every output that shapes data for users or outside parties belongs to the display layer: not only screens but also files such as CSV, emails, and PDFs. Business processes do not know the shape of the output. How roles are split inside the display layer follows the framework-specific guidelines (for Laravel, [View](./laravel/VIEW.md)).
 
 ```text
 // Bad: one method loads, decides, and saves
@@ -42,9 +37,9 @@ function createClosing(year, now):
     saver.save(closing)                        // save: writes what it is given
 ```
 
-## 3. Separate Control Mechanisms from the Work They Run
+## 2. Separate Control Mechanisms from the Work They Run
 
-Loops, asynchronous processing, transactions, and exception handling are mechanisms for running work. When logic is written directly inside a mechanism, the logic cannot be taken out and tested on its own. Therefore, separate the mechanism from the work it runs.
+Loops, asynchronous processing, transactions, locks, file operations, caches, and exception handling are mechanisms for running work. When logic is written directly inside a mechanism, the logic cannot be taken out and tested on its own. Therefore, separate the mechanism from the work it runs.
 
 - **[Required]** Loops: move the work for one item into a separate method. The loop side only iterates over the targets and calls that method. This also applies when loading data in pieces (chunks, cursors): do not write the per-item work directly inside the loading loop.
 - **[Recommended]** Write the condition that selects the loop's targets as a method that takes one item and only returns a boolean, and pass that method to the collection's filter. Do not write the "skip" decision inside the loop or inside the per-item work.
@@ -54,8 +49,21 @@ Loops, asynchronous processing, transactions, and exception handling are mechani
 - **[Required]** Make each method take the unit it processes as one argument: one item for per-item work, and the collection for the loop over it. Do not take things at different levels side by side (for example, a collection of parents and a collection of their children as separate arguments), because the reader cannot tell which unit the method works on. To pass the children with their parent, put them in the parent (for example, as its loaded relation).
 - **[Required]** Asynchronous processing: separate receiving, retrying, and failure handling of queues and jobs from the actual work.
 - **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it.
+- **[Required]** Locks: separate taking and releasing a lock from the work done while holding it.
+- **[Required]** File operations: separate opening and closing files and cleaning up temporary files from the work that writes or reads their contents.
+- **[Required]** Caches: separate reading and writing the cache and its expiry from the work that builds the value.
 - **[Required]** Exception handling: when an exception needs to be caught, separate the part that catches it and decides whether to continue or stop from the work that may throw. Under which conditions the work throws is part of the work's specification. When catching is permitted, and where logging and responses belong, follow the framework-specific guidelines (for Laravel, [Exception Handling / Logging](./laravel/EXCEPTION_HANDLING.md)).
 - **[Required]** Do not put logic on the control side.
+- **[Required]** Consistency of a process: whether an operation and its record (an operation log, an audit log, etc.) must succeed or fail together is decided by the feature's specification. When they must, no record of success is left when the operation fails. Write the record in one of the following ways. How this is achieved depends on where the record is stored (a database, a file, an external service, etc.), but the requirement does not.
+  - Write it together with the operation: when the record fails, the operation fails too, and nothing of the operation's result is left.
+  - Write it later through a queue (asynchronously): meet all of the following.
+    - The specification accepts that, between the commit of the operation and the writing of the record, there are operations without a record.
+    - Store the job that writes the record in the same unit as the operation: when the operation is committed, the job always remains, and when the operation is rolled back, the job does not remain.
+    - Writing the same record several times through retries results in one record.
+    - When the record still cannot be written after the retries run out, notify someone, and decide in advance how to fix it.
+    - When the order of records matters, order them by the time of the operation, etc., not by the order in which they were written.
+- **[Required]** The control side makes an operation and its record succeed or fail together. The work does not contain the recording, and does not know that a record exists.
+- **[Required]** For the mechanisms themselves, such as transactions, locks, file operations, caches, records (logs), and queues (such as notification of failed jobs) (how a lock is taken and released, how a record is written, etc.), use ones built for general use (the framework's features or shared packages). Do not write the mechanism itself for each feature. When a general-purpose one lacks what you need, add it to that general-purpose one. How a feature uses a mechanism (where to take a lock, what to do when it cannot be taken, etc.) may be written for each feature.
 - **[Required]** Make the work (including per-item work) callable from unit tests: do not make it `private`, or move it to a separate class.
 
 ```text
@@ -74,7 +82,7 @@ function buildRow(row):                        // per item: unit-tested without 
     return ClosingRow(row.id, paidOn, row.amount)
 ```
 
-## 4. Testing
+## 3. Testing
 
 Aim tests at the logic you wrote.
 
@@ -82,5 +90,5 @@ Aim tests at the logic you wrote.
 - **[Required]** In unit tests of "process", set all the data it reads on its arguments before calling it. Do not let the test fetch missing data from the DB.
 - **[Required]** Do not create DB records to verify the branches of "process".
 - **[Required]** When "load" or "save" has conditions you wrote yourself (search conditions, locks, bulk-update conditions, etc.), they are your own logic. Verify them with tests that use the real thing (a DB, etc.).
-- **[Recommended]** Do not test parts that only call an already-tested library (ORM saves, HTTP clients, etc.). Such tests only duplicate the library's own tests.
+- **[Recommended]** Do not test parts that only call an already-tested library (ORM saves, HTTP clients, etc.). Such tests only duplicate the library's own tests. (For the framework's rollback, see "What Not to Test" in [Testing Guidelines](./testing/README.md).)
 - **[Required]** Verify the control side (loops, asynchronous processing, transactions, exception handling) and the overall flow with feature tests or similar.
