@@ -109,6 +109,7 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
   - Writing the same record several times results in one record (queue retries repeat it).
   - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries. It is not called for a job that fails because the event cannot be restored, such as when a model in the event was deleted. See Laravel's [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) and [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events)).
   - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
+  - Before switching to a queue, prepare what running on a queue needs (such as notification of failed jobs) as general rules and mechanisms. Keep the listener written so that it does not change at that point.
 
   Why: catching in a synchronous listener commits the operation without its record, and catching in a queued listener stops the retries and loses the record. When the same code works correctly both ways, switching between synchronous and queued to suit the record's destination or load does not require rewriting the listener. Whether they must succeed or fail together is a matter of the feature's specification, not the listener's implementation detail, so the recording stays in the listener rather than in the caller.
 

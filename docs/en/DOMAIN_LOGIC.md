@@ -63,7 +63,7 @@ Loops, asynchronous processing, transactions, locks, file operations, caches, an
     - When the record still cannot be written after the retries run out, notify someone, and decide in advance how to fix it.
     - When the order of records matters, order them by the time of the operation, etc., not by the order in which they were written.
 - **[Required]** The control side makes an operation and its record succeed or fail together. The work does not contain the recording, and does not know that a record exists.
-- **[Required]** For the mechanisms themselves, such as transactions, locks, file operations, caches, and records (logs) (how a lock is taken and released, how a record is written, etc.), use ones built for general use (the framework's features or shared packages). Do not write the mechanism itself for each feature. When a general-purpose one lacks what you need, add it to that general-purpose one. How a feature uses a mechanism (where to take a lock, what to do when it cannot be taken, etc.) may be written for each feature.
+- **[Required]** For the mechanisms themselves, such as transactions, locks, file operations, caches, records (logs), and queues (such as notification of failed jobs) (how a lock is taken and released, how a record is written, etc.), use ones built for general use (the framework's features or shared packages). Do not write the mechanism itself for each feature. When a general-purpose one lacks what you need, add it to that general-purpose one. How a feature uses a mechanism (where to take a lock, what to do when it cannot be taken, etc.) may be written for each feature.
 - **[Required]** Make the work (including per-item work) callable from unit tests: do not make it `private`, or move it to a separate class.
 
 ```text
