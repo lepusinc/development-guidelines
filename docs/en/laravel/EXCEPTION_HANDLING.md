@@ -107,7 +107,7 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
 - **[Required]** A listener that writes a record that must succeed or fail together with the operation (an operation log, an audit log, etc.; see "Logging" in [Service](./SERVICE.md)) works the same way, written as it is, whether it runs synchronously or through a queue. Switching between the two only takes adding or removing `ShouldQueue`.
   - Do not catch in `handle()`. When synchronous, the exception rolls back the whole outer transaction; when queued, it is retried as in the [Mandatory] rule above.
   - Writing the same record several times results in one record (queue retries repeat it).
-  - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries).
+  - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries. It is not called for a job that fails before the listener runs, such as when a model in the event was deleted. See Laravel's [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) and [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events)).
   - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
 
   Why: catching in a synchronous listener commits the operation without its record, and catching in a queued listener stops the retries and loses the record. When the same code works correctly both ways, switching between synchronous and queued to suit the record's destination or load does not require rewriting the listener. Whether they must succeed or fail together is a matter of the feature's specification, not the listener's implementation detail, so the recording stays in the listener rather than in the caller.
@@ -131,7 +131,7 @@ class RecordOperationLogListener // to run it through a queue, only add implemen
     public function failed(OperationEvent $event, Throwable $exception): void
     {
         // When the queue runs out of retries, log that the record could not be written; the project's error-log monitoring notifies someone.
-        // Wrap it in the shared exception: the Handler does not log some exceptions (such as ModelNotFoundException, when the event's model was deleted)
+        // Wrap it in the shared exception: the Handler does not log some exceptions (such as ModelNotFoundException)
         report(new OperationLogFailedException($event, previous: $exception));
     }
 }

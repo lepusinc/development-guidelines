@@ -107,7 +107,7 @@ Laravel 公式ドキュメントが明示的に規定しているのは `ShouldQ
 - **[要修正]** 操作と成否をそろえる記録（操作ログ、監査ログなど。[サービス](./SERVICE.md) の「ログ」）を書くリスナーは、同期でもキューでも、同じ書き方のまま動くようにする。同期とキューの切り替えは、`ShouldQueue` を付けるか外すかだけで済むようにする。
   - `handle()` で catch しない。同期なら、例外で外側のトランザクションごと巻き戻し、キューなら、上の [厳守] のとおりリトライする。
   - 同じ記録を何度書いても、1件になるようにする（キューのリトライで重なるため）。
-  - `InteractsWithQueue` を use し、`failed()` で、書けなかったことを知らせる（キューでリトライを使い切ったときに呼ばれる）。
+  - `InteractsWithQueue` を use し、`failed()` で、書けなかったことを知らせる（キューでリトライを使い切ったときに呼ばれる。イベントのモデルが削除されていたときなど、リスナーが動く前に失敗したジョブでは呼ばれない。Laravel の [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) と [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events) を参照）。
   - どちらで動かすかは、[サービス](./SERVICE.md) の「ログ」に従い、キューのときのそのほかの要件は、[ドメインロジック](../DOMAIN_LOGIC.md) の処理の整合性に従う。
 
   理由: 同期で catch すると、記録がないまま操作だけが確定し、キューで catch すると、リトライされずに記録が欠ける。どちらでも同じ書き方で正しく動くようにしておけば、記録の保存先や負荷に合わせて同期とキューを切り替えても、リスナーを書き直さずに済む。成否をそろえるかどうかはリスナーの実装詳細ではなく機能の仕様なので、呼び出し元に記録の処理を書かず、リスナーに置く。
@@ -131,7 +131,7 @@ class RecordOperationLogListener // キューで動かすときは、implements 
     public function failed(OperationEvent $event, Throwable $exception): void
     {
         // キューでリトライを使い切ったら、書けなかったことをログに書く。担当者に知らせるのは、プロジェクトのエラーログの監視
-        // 共通の例外で包む：Handler がログに書かない例外がある（イベントのモデルが削除されていたときの ModelNotFoundException など）
+        // 共通の例外で包む：Handler がログに書かない例外がある（ModelNotFoundException など）
         report(new OperationLogFailedException($event, previous: $exception));
     }
 }
