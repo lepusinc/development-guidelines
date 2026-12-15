@@ -19,9 +19,12 @@ This document defines guidelines for exception handling and logging in Laravel a
 - **[Mandatory]** Handle a feature's outcomes as follows.
   - Expected outcomes that the screen must show (a conflict, a precondition not met, etc.): the service returns the outcome as a value, and the controller branches on it ("Pattern 2" below). Do not throw an exception for the Handler to convert.
   - Unexpected exceptions: leave them to the default handling (a 500 response and an `ERROR` log). Do not change their status code or log level.
-- **[Required]** When an exception thrown by a service is handled in order to change the control flow (the response) in the controller, put the code that catches the exception and turns it into a value in a higher-level class, separate from the class of the main work that throws it. The class of the main work does not catch that exception itself. The controller branches on the value that the higher-level class makes. Catching the exception this way falls under "Returning `false` or a fallback value for expected exceptions" above. It does not swallow the exception, because the exception is turned into a value and returned to the caller.
+- **[Required]** When an expected exception thrown by a service changes the controller's response, separate the class that throws the exception from the class that catches it and turns it into a value.
+  - The class of the main work reports an expected failure with an exception and does not catch it itself. On success, it returns what it made (a model, etc.) as is, and does not wrap it in a type that represents the outcome (`Result`, `Success`, etc.). Only the higher-level class wraps it.
+  - The higher-level class catches the exception, turns it into a value, and returns it. This falls under "Returning `false` or a fallback value for expected exceptions" above. Because it does not decide the response, it is neither catching an exception to control the response nor swallowing it.
+  - The controller branches on the value that the higher-level class returns (see "Pattern 2" below).
 
-  Exceptions that are not caught anywhere and are left to the default handling (the Handler's 500 response) are not covered by this rule.
+  Exceptions that are not caught anywhere and are left to the default handling (the Handler's 500 response) are not covered by this rule. Neither is a service that returns the outcome as a value from the start.
 
 - **[Recommended]** If a feature seems to need its own exception response, revisit the responsibility boundaries and exception design. The outcome is usually an expected one that should be a return value.
 
@@ -77,7 +80,7 @@ try {
 
 ### Pattern 2: Service expresses outcome via return value, controller branches
 
-When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
+When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown. When an exception is thrown inside the service, the higher-level class also turns it into a value before returning to the controller (see "Basic Policy").
 
 ```php
 // ✅ Permitted: service returns the outcome and its reason as values; controller branches
@@ -85,6 +88,35 @@ $result = $updateService->save($fund, $values);
 if ($result->failed()) {
     return redirect()->route('admin.fund.other', $fund->id)
         ->with(['warning' => $this->updateFailureFormatter->format($result->reason())]);
+}
+
+// ✅ Allowed: the higher-level class turns the exception thrown by the main work into a value, and the controller branches
+// The main work: returns what it made as is, and reports an expected failure with an exception
+public function execute(Input $input): Item
+{
+    if (!$input->isAcceptable()) {
+        throw new ExpectedException(Reason::NotAcceptable);
+    }
+
+    return $this->createItem($input);
+}
+
+// The higher-level class: the only place that wraps it in a type that represents the outcome
+public function execute(Input $input): Result
+{
+    try {
+        $item = $this->mainService->execute($input);
+    } catch (ExpectedException $e) {
+        return Result::failure($e->reason());
+    }
+
+    return Result::success($item);
+}
+
+// The controller
+$result = $this->upperService->execute($input);
+if ($result->failed()) {
+    // change the response based on $result->reason()
 }
 
 // ❌ Prohibited: controller catches exception and controls redirect target
