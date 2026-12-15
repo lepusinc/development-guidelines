@@ -9,5 +9,6 @@
 ## Topic Guidelines
 
 - [Validation Testing](./VALIDATION.md)
+- [Authorization Testing](./AUTHORIZATION.md)
 
 (Other feature test guidelines will be described here.)
