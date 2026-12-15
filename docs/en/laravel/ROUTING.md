@@ -19,4 +19,3 @@ This document defines guidelines for routing in Laravel applications.
 ## 3. Security
 
 - **[Mandatory]** Apply the `auth` middleware to all routes that require authentication without exception. Do not rely solely on authentication checks inside controllers.
-- **[Required]** Do not rely only on authorization (policies) inside controllers. Combine with route-level middleware for defense in depth.

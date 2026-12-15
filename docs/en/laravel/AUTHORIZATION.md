@@ -5,9 +5,8 @@ This document defines guidelines for authorization in Laravel applications.
 ## Basic Policy
 
 - **[Mandatory]** Centralize all resource access control in Laravel Policies. Do not write authorization logic in controller private methods or Blade template `@php` blocks.
-- **[Mandatory]** In controllers, use `$this->authorize()` to invoke Policies. Do not create private methods that call `abort()` directly (e.g., `abortIfXxx()`).
+- **[Mandatory]** Apply a Policy in the appropriate place: route middleware, the controller, or a Form Request. Do not create private methods that call `abort()` directly (e.g., `abortIfXxx()`).
 - **[Mandatory]** In Blade templates, use `@can` / `@cannot` directives for display control. Do not compute permission variables in `@php` blocks and branch with `@if`.
-- **[Recommended]** Combine with route-level `->middleware('can:action,model')` for defense in depth.
 
 ## Policy Design
 
