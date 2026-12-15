@@ -14,6 +14,7 @@ See the linked documents above for detailed guidelines on each test type.
 ## Test Data
 
 - **[Recommended]** For data broadly reused across tests — master data, configuration, user data, etc. — create and reuse a Mother.
+- **[Mandatory]** When a test needs, as its precondition data, a result that another feature saves (a finalized total, a published document, etc.), create that result directly and save it. Do not run the other feature's processing (its create, finalize, or publish services, etc.) to build the precondition data. If the other feature's processing has an error, the result of the test you actually want to check can no longer be trusted. Set the state with the entity's dedicated methods.
 
 ## What Not to Test
 
