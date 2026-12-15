@@ -15,6 +15,7 @@ If these guidelines conflict with the general guidelines (directly under `docs/e
 - [Exception Handling / Logging](./EXCEPTION_HANDLING.md) — Basic policy for exception handling and logging
 - [Eloquent Model](./ELOQUENT.md) — Design and implementation guidelines for Eloquent models, and where to put queries
 - [Routing](./ROUTING.md) — Naming conventions, design, and security guidelines for routing
+- [Authorization](./AUTHORIZATION.md) — Policy-based authorization guidelines
 - [Service](./SERVICE.md) — Design guidelines for the service layer
 - [View (Display)](./VIEW.md) — Formatters, Blade components, and display text
 - [Package Development](./PACKAGE.md) — Guidelines for packages developed with Orchestra Testbench
