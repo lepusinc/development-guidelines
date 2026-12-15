@@ -11,6 +11,7 @@
 | The operation name and the class that holds the decision (in Laravel, the Policy) are the right ones | | ○ |
 | The right target is passed to the decision | | ○ |
 | A request without login is rejected | | ○ |
+| Output such as lists and CSV files does not contain data the user must not see | | ○ |
 | A newly added route is not left out of the tests | | ○ |
 
 For how to write each kind of test, see the following.

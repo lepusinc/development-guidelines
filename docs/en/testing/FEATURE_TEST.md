@@ -23,3 +23,4 @@ For the division of responsibility, see [Authorization Testing](./AUTHORIZATION.
   - When changing the role, choose a role that cannot perform this operation but can perform others, so that a wrong operation name is found.
   - For an operation whose conditions differ by role, choose an allowed request for each set of conditions.
   - For a route that, by specification, every logged-in user can use, change whether the user is logged in.
+- **[Required]** For a route where the data a user may see differs by user (lists, searches, file output such as CSV), check that the result does not contain data the user must not see, and that it contains data the user may see. Because the user is allowed to use the route, checking only whether requests are rejected does not find missing filters.
