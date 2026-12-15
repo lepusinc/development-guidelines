@@ -47,6 +47,7 @@ Pull request templates are maintained in lepusinc/.github to ensure consistency 
   - [Unit Test](docs/en/testing/UNIT_TEST.md)
   - [Feature Test](docs/en/testing/FEATURE_TEST.md)
   - [Validation Testing](docs/en/testing/VALIDATION.md)
+  - [Authorization Testing](docs/en/testing/AUTHORIZATION.md)
 
 ### Framework-specific Guidelines
 

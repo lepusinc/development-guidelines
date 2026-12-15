@@ -47,6 +47,7 @@
   - [ユニットテスト](docs/ja/testing/UNIT_TEST.md)
   - [フィーチャーテスト](docs/ja/testing/FEATURE_TEST.md)
   - [バリデーションのテスト](docs/ja/testing/VALIDATION.md)
+  - [認可のテスト](docs/ja/testing/AUTHORIZATION.md)
 
 ### フレームワーク別ガイドライン
 

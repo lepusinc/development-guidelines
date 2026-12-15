@@ -10,3 +10,4 @@ The documents under this directory (`docs/en/testing/`) apply to test code in al
 - [Unit Test](./UNIT_TEST.md) — Design guidelines for unit tests
 - [Feature Test](./FEATURE_TEST.md) — Design guidelines for feature tests
 - [Validation Testing](./VALIDATION.md) — Division of responsibility for validation testing
+- [Authorization Testing](./AUTHORIZATION.md) — Division of responsibility for authorization testing

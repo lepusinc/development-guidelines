@@ -19,6 +19,7 @@ When a value is turned into a display string in many places, the same value is s
 - **[Required]** When the same value needs a different label or format depending on where it is shown (a different display name on the screen and in the CSV, etc.), split the formatter or choose by a formatter argument. Do not add methods that return a label per use to a value (an enum, etc.).
 - **[Required]** Treat outputs such as CSV files and emails as views too. Separate the part that decides which value goes in which column or place (the definition of the output) from the formatters that turn values into strings. Do not build output rows or bodies in services that do business logic.
 - **[Required]** Blade components only build HTML, and call formatters for conversions. When several screens of a feature lay out the same values in the same way, make that layout a Blade component of the feature.
+- **[Required]** Make a custom Blade directive only turn its expression into PHP code that calls a formatter, and do not put formatting logic in it. If the formatting is inside the directive, outputs other than views, such as CSV, cannot use it.
 
 ## 2. Display Text
 

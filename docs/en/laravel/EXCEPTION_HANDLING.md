@@ -19,6 +19,13 @@ This document defines guidelines for exception handling and logging in Laravel a
 - **[Mandatory]** Handle a feature's outcomes as follows.
   - Expected outcomes that the screen must show (a conflict, a precondition not met, etc.): the service returns the outcome as a value, and the controller branches on it ("Pattern 2" below). Do not throw an exception for the Handler to convert.
   - Unexpected exceptions: leave them to the default handling (a 500 response and an `ERROR` log). Do not change their status code or log level.
+- **[Required]** When an expected exception thrown by a service changes the controller's response, separate the class that throws the exception from the class that catches it and turns it into a value.
+  - The class of the main work reports an expected failure with an exception and does not catch it itself. On success, it returns what it made (a model, etc.) as is, and does not wrap it in a type that represents the outcome (`Result`, `Success`, etc.). Only the higher-level class wraps it.
+  - The higher-level class catches the exception, turns it into a value, and returns it. This falls under "Returning `false` or a fallback value for expected exceptions" above. Because it does not decide the response, it is neither catching an exception to control the response nor swallowing it.
+  - The controller branches on the value that the higher-level class returns (see "Pattern 2" below).
+
+  Exceptions that are not caught anywhere and are left to the default handling (the Handler's 500 response) are not covered by this rule. Neither is a service that returns the outcome as a value from the start.
+
 - **[Recommended]** If a feature seems to need its own exception response, revisit the responsibility boundaries and exception design. The outcome is usually an expected one that should be a return value.
 
 ## Exception Class Design
@@ -73,7 +80,7 @@ try {
 
 ### Pattern 2: Service expresses outcome via return value, controller branches
 
-When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown.
+When the response must change depending on the outcome (a redirect to a different page, an error message on the same page, a JSON error body, etc.), express the outcome as a return value rather than an exception, and have the controller branch on that value. The specific shape of the return value (a Result object, DTO, tuple, enum, `null` vs object, etc.) is an implementation detail — the point is that the outcome is carried as a value rather than thrown. When an exception is thrown inside the service, the higher-level class also turns it into a value before returning to the controller (see "Basic Policy").
 
 ```php
 // ✅ Permitted: service returns the outcome and its reason as values; controller branches
@@ -81,6 +88,35 @@ $result = $updateService->save($fund, $values);
 if ($result->failed()) {
     return redirect()->route('admin.fund.other', $fund->id)
         ->with(['warning' => $this->updateFailureFormatter->format($result->reason())]);
+}
+
+// ✅ Allowed: the higher-level class turns the exception thrown by the main work into a value, and the controller branches
+// The main work: returns what it made as is, and reports an expected failure with an exception
+public function execute(Input $input): Item
+{
+    if (!$input->isAcceptable()) {
+        throw new ExpectedException(Reason::NotAcceptable);
+    }
+
+    return $this->createItem($input);
+}
+
+// The higher-level class: the only place that wraps it in a type that represents the outcome
+public function execute(Input $input): Result
+{
+    try {
+        $item = $this->mainService->execute($input);
+    } catch (ExpectedException $e) {
+        return Result::failure($e->reason());
+    }
+
+    return Result::success($item);
+}
+
+// The controller
+$result = $this->upperService->execute($input);
+if ($result->failed()) {
+    // change the response based on $result->reason()
 }
 
 // ❌ Prohibited: controller catches exception and controls redirect target
@@ -105,7 +141,7 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
   Why: exceptions propagate back to the dispatch site only for synchronous listeners, so the try/catch runs only while every listener is synchronous. The moment any listener adds `implements ShouldQueue`, the catch silently stops being invoked. This means the try/catch implicitly depends on the listener's execution mode (sync vs queued), which is an implementation detail. Laravel's official docs do not prescribe this — it is a design principle of this project.
 
 - **[Required]** A listener that writes a record that must succeed or fail together with the operation (an operation log, an audit log, etc.; see "Logging" in [Service](./SERVICE.md)) works the same way, written as it is, whether it runs synchronously or through a queue. Switching between the two only takes adding or removing `ShouldQueue`.
-  - Do not catch in `handle()`. When synchronous, the exception rolls back the whole outer transaction; when queued, it is retried as in the [Mandatory] rule above.
+  - Do not catch in `handle()`. When synchronous, the exception rolls back the operation's whole transaction; when queued, it is retried as in the [Mandatory] rule above.
   - Writing the same record several times results in one record (queue retries repeat it).
   - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries. It is not called for a job that fails because the event cannot be restored, such as when a model in the event was deleted. See Laravel's [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) and [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events)).
   - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
@@ -125,7 +161,7 @@ class RecordOperationLogListener // to run it through a queue, only add implemen
 
     public function handle(OperationEvent $event): void
     {
-        // No catch: when synchronous, it rolls back the whole outer transaction; when queued, it is retried
+        // No catch: when synchronous, it rolls back the operation's whole transaction; when queued, it is retried
         $this->operationLog->record($event); // writing the same occurrence several times results in one record
     }
 
