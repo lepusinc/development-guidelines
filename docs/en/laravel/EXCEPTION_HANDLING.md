@@ -109,7 +109,7 @@ Laravel's official documentation explicitly prescribes only one pattern (`failed
   Why: exceptions propagate back to the dispatch site only for synchronous listeners, so the try/catch runs only while every listener is synchronous. The moment any listener adds `implements ShouldQueue`, the catch silently stops being invoked. This means the try/catch implicitly depends on the listener's execution mode (sync vs queued), which is an implementation detail. Laravel's official docs do not prescribe this — it is a design principle of this project.
 
 - **[Required]** A listener that writes a record that must succeed or fail together with the operation (an operation log, an audit log, etc.; see "Logging" in [Service](./SERVICE.md)) works the same way, written as it is, whether it runs synchronously or through a queue. Switching between the two only takes adding or removing `ShouldQueue`.
-  - Do not catch in `handle()`. When synchronous, the exception rolls back the whole outer transaction; when queued, it is retried as in the [Mandatory] rule above.
+  - Do not catch in `handle()`. When synchronous, the exception rolls back the operation's whole transaction; when queued, it is retried as in the [Mandatory] rule above.
   - Writing the same record several times results in one record (queue retries repeat it).
   - Use `InteractsWithQueue`, and notify someone in `failed()` that the record could not be written (it is called when the queue runs out of retries. It is not called for a job that fails because the event cannot be restored, such as when a model in the event was deleted. See Laravel's [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) and [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events)).
   - Which way it runs follows "Logging" in [Service](./SERVICE.md), and the other requirements for a queue follow consistency of a process in [Domain Logic](../DOMAIN_LOGIC.md).
@@ -129,7 +129,7 @@ class RecordOperationLogListener // to run it through a queue, only add implemen
 
     public function handle(OperationEvent $event): void
     {
-        // No catch: when synchronous, it rolls back the whole outer transaction; when queued, it is retried
+        // No catch: when synchronous, it rolls back the operation's whole transaction; when queued, it is retried
         $this->operationLog->record($event); // writing the same occurrence several times results in one record
     }
 

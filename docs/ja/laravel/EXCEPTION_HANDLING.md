@@ -109,7 +109,7 @@ Laravel 公式ドキュメントが明示的に規定しているのは `ShouldQ
   理由: 呼び出し元に例外が伝播するのは同期リスナーの場合だけで、try/catch は全リスナーが同期実行の間しか機能しない。いずれかのリスナーに `implements ShouldQueue` が付いた瞬間、catch 節は無音で効かなくなる。この try/catch はリスナーの実行モード（同期／キュー）という実装詳細に呼び出し元が結合することを意味する。Laravel 公式には明文規定がなく、本プロジェクトの設計原則。
 
 - **[要修正]** 操作と成否をそろえる記録（操作ログ、監査ログなど。[サービス](./SERVICE.md) の「ログ」）を書くリスナーは、同期でもキューでも、同じ書き方のまま動くようにする。同期とキューの切り替えは、`ShouldQueue` を付けるか外すかだけで済むようにする。
-  - `handle()` で catch しない。同期なら、例外で外側のトランザクションごと巻き戻し、キューなら、上の [厳守] のとおりリトライする。
+  - `handle()` で catch しない。同期なら、例外で操作のトランザクションごと巻き戻し、キューなら、上の [厳守] のとおりリトライする。
   - 同じ記録を何度書いても、1件になるようにする（キューのリトライで重なるため）。
   - `InteractsWithQueue` を use し、`failed()` で、書けなかったことを知らせる（キューでリトライを使い切ったときに呼ばれる。イベントのモデルが削除されていたときなど、イベントを復元できずに失敗したジョブでは呼ばれない。Laravel の [Ignoring Missing Models](https://laravel.com/docs/12.x/queues#ignoring-missing-models) と [Failed Job Events](https://laravel.com/docs/12.x/queues#failed-job-events) を参照）。
   - どちらで動かすかは、[サービス](./SERVICE.md) の「ログ」に従い、キューのときのそのほかの要件は、[ドメインロジック](../DOMAIN_LOGIC.md) の処理の整合性に従う。
@@ -129,7 +129,7 @@ class RecordOperationLogListener // キューで動かすときは、implements 
 
     public function handle(OperationEvent $event): void
     {
-        // catch しない：同期なら外側のトランザクションごと巻き戻し、キューならリトライする
+        // catch しない：同期なら操作のトランザクションごと巻き戻し、キューならリトライする
         $this->operationLog->record($event); // 同じ出来事を何度書いても、1件になる
     }
 

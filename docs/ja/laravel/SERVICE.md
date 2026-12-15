@@ -199,13 +199,13 @@ return $result === false ? CreateResult::inProgress() : $result; // 取れなか
   - DB の外に副作用を出すリスナー（メール、外部 API、ファイルへのログなど）は、コミットの後に動かし、巻き戻したときは動かないようにする。同期のリスナーには `ShouldHandleEventsAfterCommit` を付ける。キューのリスナー（`ShouldQueue`）には `ShouldQueueAfterCommit` を付ける。`ShouldHandleEventsAfterCommit` では、キューのリスナーをキューに入れるのがコミットの後にならないため。イベントのすべてのリスナーをコミットの後に動かすときは、イベントに `ShouldDispatchAfterCommit` を付ける。この3つは Laravel 10.30 以降で使える。Laravel 8.19 以降、10.30 より前の版では、代わりにリスナーに `public $afterCommit = true;` を書く（同期とキューのどちらのリスナーにも効く）。
   - Laravel 11.0 より前の `sync` キューは、キューのリスナーをその場で動かし、`ShouldQueueAfterCommit` と `$afterCommit` を見ない。Laravel 10.30 以降で、イベントのすべてのリスナーをコミットの後に動かすときは、代わりにイベントに `ShouldDispatchAfterCommit` を付け、イベントの発行そのものをコミットの後にする。一部のリスナーだけをコミットの後に動かすときと、Laravel 10.30 より前では、`sync` 以外のキュードライバーを使うか、Laravel を上げる。これらの仕組みが待つのは、Laravel が追っている最後の開いたトランザクションで、操作に使った接続のコミットではない。複数の DB 接続でトランザクションを同時に開くときは、副作用を操作先の接続の結果に合わせる方法を、別に設計する。
   - 操作を断った・失敗したことの記録は、いちばん外側のトランザクションが終わった後（コミットでも巻き戻しでも）に、つなぐ役が出す。トランザクションの中で書いた記録は、そのトランザクションと、それを囲むすべてのトランザクションと一緒に巻き戻るため。
-- **[要修正]** 記録と操作の成否をそろえる場合（[ドメインロジック](../DOMAIN_LOGIC.md) の「2. 制御の仕組みと、処理の中身を分ける」の処理の整合性）は、トランザクションを入れ子にする。
-  - 内側のトランザクションは、データの操作（行のロック、状態の変更、保存）だけにする。
-  - 外側のトランザクションで、内側のトランザクションとイベントの発行を囲む。イベントは、内側のトランザクションを抜けた後に出す。
-  - イベントやリスナーを、コミットの後に動く・キューに入るようにしない（`ShouldDispatchAfterCommit`、`ShouldHandleEventsAfterCommit`、キューの `after_commit` など）。いちばん外側のコミットの後になるので、記録やジョブが、外側のトランザクションの外になる。
-  - `Cache::lock()` のようにトランザクションの外で取るロックは、外側のトランザクションの外で取る。
+- **[要修正]** 記録と操作の成否をそろえる場合（[ドメインロジック](../DOMAIN_LOGIC.md) の「2. 制御の仕組みと、処理の中身を分ける」の処理の整合性）は、1つのトランザクションの中で、データの操作（行のロック、状態の変更、保存）の後にイベントを出す。
+  - データの操作とイベントの発行を、コードの上で分ける。データの操作は、サービスのメソッドなどにまとめ、その中でイベントを出さない。
+  - データの操作とイベントの発行を分けるためだけに、トランザクションを入れ子にしなくてよい。呼び出すサービスが、自分の書き込みのために張るトランザクション（上の「トランザクション」）は、外さない。その場合は入れ子になってよい。
+  - イベントやリスナーを、コミットの後に動く・キューに入るようにしない（`ShouldDispatchAfterCommit`、`ShouldHandleEventsAfterCommit`、キューの `after_commit` など）。いちばん外側のコミットの後になるので、記録やジョブが、このトランザクションの外になる。
+  - `Cache::lock()` のようにトランザクションの外で取るロックは、このトランザクションの外で取る。
   - 記録を同期で書くのは、記録をデータと同じ DB 接続で書き、同じトランザクションで確定するときだけにする。リスナーの書き方は、[例外処理・ログ](./EXCEPTION_HANDLING.md) の「イベントリスナーの例外ハンドリング」に従う。
-  - 記録をキューで後から書くとき（DB 以外に書くときを含む）は、ジョブを、操作と同じ DB 接続を使う `database` ドライバーのキュー（`config/queue.php` のキューの `connection`）に、外側のトランザクションの中で入れる。そのほかの要件は、[ドメインロジック](../DOMAIN_LOGIC.md) の処理の整合性に従う。
+  - 記録をキューで後から書くとき（DB 以外に書くときを含む）は、ジョブを、操作と同じ DB 接続を使う `database` ドライバーのキュー（`config/queue.php` のキューの `connection`）に、このトランザクションの中で入れる。そのほかの要件は、[ドメインロジック](../DOMAIN_LOGIC.md) の処理の整合性に従う。
 - **[要修正]** 記録は、共通のリスナーと共通の仕組みで書く。機能ごとに、専用のハンドラや記録の書き方を作らない。足りないこと（1つの出来事で複数の記録を書く、など）は、共通の仕組みに足す。
 - **[厳守]** 診断用のログは、つなぐ役で書く。ログの書き方を、クラスごとに独自に作らない。
   - ロガーは、PSR-3 の `Psr\Log\LoggerInterface` として受け取る（コンストラクタで受け取るか、`LoggerAwareInterface` と `LoggerAwareTrait` で設定する）。プロジェクトに、ログ用の共通のインターフェースやトレイトがあれば、それを使う。
@@ -220,18 +220,18 @@ return new Rejection($reason);
 event(new OperationRejected($year, $reason));
 return new Rejection($reason);
 
-// ✅ 正しい実装：記録と操作の成否をそろえる。外側は操作と記録、内側はデータの操作だけ
+// ✅ 正しい実装：記録と操作の成否をそろえる。1つのトランザクションの中で、データの操作の後にイベントを出す
 public function finalize(Closing $closing, User $actor): Closing
 {
-    return DB::transaction(function () use ($closing, $actor): Closing {
-        $finalized = DB::transaction($this->lockForUpdate->withModel(
-            $closing,
-            fn (Closing $locked): Closing => $this->finalization->finalize($locked),
-        ));
-        event(new ClosingFinalized($actor, $finalized)); // 内側を抜けた後、外側の中で出す
+    return DB::transaction($this->lockForUpdate->withModel(
+        $closing,
+        function (Closing $locked) use ($actor): Closing {
+            $finalized = $this->finalization->finalize($locked); // データの操作（イベントは出さない）
+            event(new ClosingFinalized($actor, $finalized));     // データの操作の後、同じトランザクションの中で出す
 
-        return $finalized;
-    });
+            return $finalized;
+        },
+    ));
 }
 
 // ❌ 誤った実装：クラスごとに独自のログの書き方を作り、ファサードを直接呼んでいる
@@ -260,5 +260,5 @@ final class ImportMembers
 理由:
 
 - 業務上の出来事は、ログのほかに、アクションログや通知にも使える。イベントにしておけば、使い道を増やすときにサービスを直さずに済む。
-- 記録と操作の成否をそろえる場合でも、記録はリスナーで書く。内側のトランザクションをデータの操作だけにすると、どこまでがデータの操作で、どこからが記録との整合のためなのかが、コードから分かる。
+- 記録と操作の成否をそろえる場合でも、記録はリスナーで書く。データの操作とイベントの発行を、コードの上で分けておくと、どこまでがデータの操作で、どこからが記録との整合のためなのかが、コードから分かる。
 - 診断用のログの書き方がクラスごとに違うと、ログの形がそろわず、出力先やテストの差し替えも、クラスごとに直すことになる。共通のインターフェースで受け取れば、テストではダミーのロガーを渡すだけで済む。
