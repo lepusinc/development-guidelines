@@ -195,7 +195,10 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
 
 - **[Mandatory]** Do not write logs in "process" classes (keep them free of side effects).
 - **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener.
-- **[Required]** When the record and the operation do not need to succeed or fail together, dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
+- **[Conditional]** When the record and the operation do not need to succeed or fail together, decide when a listener runs on the event or the listener, not by where `event()` is called. A record that a listener saves inside the transaction, through the same database connection as the data, is committed or rolled back with the operation, so it needs no special timing.
+  - Make a listener with side effects outside the database (mail, an external API, a file log, etc.) run after the commit, so that it does not run when the transaction is rolled back. A synchronous listener implements `ShouldHandleEventsAfterCommit`. A queued listener (`ShouldQueue`) implements `ShouldQueueAfterCommit`, because `ShouldHandleEventsAfterCommit` does not delay putting a queued listener on the queue. When every listener of the event must wait for the commit, make the event implement `ShouldDispatchAfterCommit`. These three need Laravel 10.30 or later. From Laravel 8.19 to before 10.30, give the listener `public $afterCommit = true;` instead (it works for both synchronous and queued listeners).
+  - Before Laravel 11.0, the `sync` queue runs a queued listener at once and ignores `ShouldQueueAfterCommit` and `$afterCommit`. On Laravel 10.30 or later, when every listener of the event must wait for the commit, make the event implement `ShouldDispatchAfterCommit` instead, which delays the dispatch itself until the commit. When only some of the listeners must wait, or before Laravel 10.30, use a queue driver other than `sync`, or upgrade Laravel. These mechanisms wait for the last open transaction that Laravel tracks, not for the commit of the connection the operation used. When transactions on several database connections are open at once, design separately how the side effect follows the result of the operation's connection.
+  - Have the connector dispatch the record of a rejected or failed operation after the outermost transaction ends, whether it commits or rolls back. A record written inside a transaction is rolled back with that transaction and with every transaction that encloses it.
 - **[Required]** When the record and the operation must succeed or fail together (consistency of a process, in "2. Separate Control Mechanisms from the Work They Run" of [Domain Logic](../DOMAIN_LOGIC.md)), nest the transactions.
   - The inner transaction holds only the data operation (row locks, state changes, saving).
   - The outer transaction encloses the inner transaction and the dispatch of the event. Dispatch the event after leaving the inner transaction.
@@ -213,7 +216,7 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
 Log::info('The operation was rejected.', ['year' => $year, 'reason' => $reason]);
 return new Rejection($reason);
 
-// ✅ Correct: the connector dispatches an event, and a listener records it (dispatched outside the transaction)
+// ✅ Correct: the connector dispatches an event, and a listener records it (a record of a rejection, dispatched after the outermost transaction ends)
 event(new OperationRejected($year, $reason));
 return new Rejection($reason);
 
