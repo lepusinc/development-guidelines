@@ -15,14 +15,14 @@
 
 For the division of responsibility, see [Authorization Testing](./AUTHORIZATION.md). Here, check that the routes use the authorization decisions correctly. Cover the decisions in [unit tests](./UNIT_TEST.md#authorization-testing), and do not repeat that coverage here.
 
-- **[Required]** Send the requests in the following table to every route that requires login, and check the results (an exception to "focus on the happy path and representative error cases"). Make the test fail when a route is added but is not included in the tests.
+- **[Required]** Send the requests in the following table to the target routes, and check the results (an exception to "focus on the happy path and representative error cases"). Make the test fail when a route is added but is not included in the tests.
 
 | Request to send | Target routes | What to check | Errors it finds |
 | --- | --- | --- | --- |
-| Without login | Every route | It gets the response that the authentication method gives (in Laravel, by default a redirect to the login page or 401) | Missing authentication |
-| Allowed (choose one for each route) | Every route | It is not rejected | A wrong operation name or decision class |
+| Without login | Every route that requires login | It gets the response that the authentication method gives (in Laravel, by default a redirect to the login page or 401) | Missing authentication |
+| Allowed (choose one for each route) | Every route that requires login | It is not rejected | A wrong operation name or decision class |
 | Differs from the request above in only one condition, and the specification rejects it | Routes that have a condition that causes a rejection | It is rejected (in Laravel, with 403 by default) | Missing authorization, or a wrong operation name, decision class, or target |
-| Allowed, and outputs data (lists, searches, files such as CSV) | Routes where the data a user may see differs by user | The output does not contain data the user must not see, and contains data the user may see | Missing filters |
+| Allowed, and outputs data (lists, searches, files such as CSV) | Routes where the data a user may see differs by user (including routes that do not require login) | The output does not contain data the user must not see, and contains data the user may see | Missing filters |
 
 - **[Required]** Change the conditions (the role, whether the user is the owner, the state of the target, etc.) one at a time. Even when several values are rejected, check only one representative value for each condition.
   - For the role, among the roles for which the request is rejected, prefer one that can perform other operations, so that a wrong operation name is found.
