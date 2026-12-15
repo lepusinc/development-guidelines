@@ -12,3 +12,14 @@
 - [Authorization Testing](./AUTHORIZATION.md)
 
 (Other feature test guidelines will be described here.)
+
+## Authorization Testing
+
+For the division of responsibility, see [Authorization Testing](./AUTHORIZATION.md).
+
+- **[Required]** Check that the correct authorization is applied to each route by sending real requests. Cover the authorization decisions in [unit tests](./UNIT_TEST.md#authorization-testing), and do not repeat that coverage here.
+- **[Required]** Cover every route that requires login (an exception to "focus on the happy path and representative error cases"). Make the test fail when a route is added but is not included in the tests.
+- **[Required]** For each route, choose one request that is allowed, and check that it is not rejected. Then, for each condition the decision uses (the role, whether the user is the owner, the state of the target, etc.), send a request with only that condition changed, and check that it is rejected (in Laravel, with 403 by default).
+  - When changing the role, choose a role that cannot perform this operation but can perform others, so that a wrong operation name is found.
+  - For an operation whose conditions differ by role, choose an allowed request for each set of conditions.
+  - For a route that, by specification, every logged-in user can use, change whether the user is logged in.
