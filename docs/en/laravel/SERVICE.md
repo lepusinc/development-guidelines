@@ -2,67 +2,19 @@
 
 This document defines guidelines for designing the service layer in Laravel applications.
 
-## Fetching Query Results
+## Queries
 
-- **[Mandatory]** Whether to use `->get()` (fetch all) or `->paginate()` (fetch paginated) is decided by the caller (e.g., the controller). Do not provide separate "paginated" and "non-paginated" methods in the repository/service layer; instead, expose a single query-building method that returns a `Builder` (not a materialized `Collection` or `LengthAwarePaginator`), and let the caller call `->get()` or `->paginate()` on it. This rule applies equally to the [Repository](./REPOSITORY.md) layer.
+Where to build and execute queries follows "2. Queries" of [Eloquent Model](./ELOQUENT.md). Do not do the following in a service.
 
-```php
-// ❌ Wrong: duplicating a get() version and a paginate() version as separate methods
-interface FooRepositoryInterface
-{
-    public function findByParams(array $params): Collection;
-    public function findByParamsWithPaginator(array $params, int $limit): LengthAwarePaginator;
-    public function buildQueryByParams(array $params): Builder;
-}
-
-class FooRepository implements FooRepositoryInterface
-{
-    public function findByParams(array $params): Collection
-    {
-        return $this->buildQueryByParams($params)->get();
-    }
-
-    public function findByParamsWithPaginator(array $params, int $limit): LengthAwarePaginator
-    {
-        return $this->buildQueryByParams($params)->paginate($limit);
-    }
-
-    public function buildQueryByParams(array $params): Builder
-    {
-        // ...
-    }
-}
-
-// ✅ Correct: only expose query building; let the caller decide get() vs. paginate()
-interface FooRepositoryInterface
-{
-    public function buildQueryByParams(array $params): Builder;
-}
-
-class FooRepository implements FooRepositoryInterface
-{
-    public function buildQueryByParams(array $params): Builder
-    {
-        // ...
-    }
-}
-
-// The caller (e.g., the controller) decides
-$query = $repository->buildQueryByParams($params);
-$items = $query->paginate($perPage); // or $query->get();
-```
-
-Why:
-
-- A `->get()` version and a `->paginate()` version differ only in what is called after the query is built — the query-building logic itself is identical. Duplicating this as separate methods means every time a condition is added or changed, both methods must be updated in sync, which is a breeding ground for bugs where only one of them gets fixed.
-- Whether pagination is needed, and at what page size (`per_page`), is inherently a concern of the request (the screen or API use case), not a concern of the repository/service layer, whose responsibility is data retrieval logic. To avoid mixing layer responsibilities, this decision is left to the caller.
+- **[Required]** Do not write conditions, orderings, or aggregation (`where()`, `orderBy()`, `selectRaw()`, etc.) directly in a service. Call Builder methods.
+- **[Required]** Do not create a service that only builds queries.
 
 ## Load, Process, Save
 
 The general principle is in [Domain Logic (Load, Process, Save)](../DOMAIN_LOGIC.md). In Laravel, apply it as follows.
 
 - **[Required]** Place each role as follows.
-  - Load: put query building in Builder methods ([Eloquent Model](./ELOQUENT.md), "2. Query Builder") or in a repository. Return the built query as a `Builder`, and let the connector execute it (`get()`, `lazy()`, `paginate()`, etc.), as in "Fetching Query Results" above.
+  - Load: where to build and execute queries follows "2. Queries" of [Eloquent Model](./ELOQUENT.md).
   - Process: put logic that is fully contained within one model's data in a method of that model. Put logic that is fully contained within a collection's models in a custom collection ([Eloquent Model](./ELOQUENT.md), "3. Collections"). Put everything else (for example, building a result from several kinds of data) in a class that does not run queries.
   - Save: a class dedicated to saving. Change state columns through the model's dedicated methods before saving. Do not write state columns directly with `forceFill()` or similar ([Eloquent Model](./ELOQUENT.md), "4. Responsibility & Design").
   - Connector (the control side): the service class called from the controller, the command, or the job. It connects the three roles and owns `DB::transaction()`, locks, `event()`, and loops. Do not put logic in it. Which service opens which transaction is in "Transactions" below.

@@ -1,13 +1,26 @@
 # Eloquent Model
 
-This document defines guidelines for designing and implementing Eloquent models in Laravel applications.
+This document defines guidelines for designing and implementing Eloquent models and queries in Laravel applications.
 
 ## 1. Type Safety
 
 - **[Mandatory]** For values stored as specific strings in DB columns, such as `type` or `status`, create a dedicated Enum and configure a cast. The model holds the value as the Enum (do not compare or pass it around as a raw string).
 
-## 2. Query Builder
+## 2. Queries
 
+Put query building and execution in the following places.
+
+| What to put | Where to put it |
+| --- | --- |
+| Conditions, orderings, and aggregation on one table | The Builder of that table's model |
+| A condition that spans other tables | The Builder on the depending side (it delegates to the Builder on the side it depends on) |
+| A query that chains Builder methods | A Builder method with a meaningful name, or the caller |
+| Code that chooses a condition based on another feature's type | That feature's loading class |
+| Query execution (`get()`, `lazy()`, etc.) | The caller (the connector in [Service](./SERVICE.md), etc.). A loading class executes its queries itself |
+| Pagination (`paginate()`) | The controller |
+
+- **[Required]** In Laravel, Eloquent models and Builders play the role of the DAO. Normally, use models and Builders directly. Create a repository only when the conditions in [Repository](../REPOSITORY.md) apply. Inside its implementation too, use Builder methods for conditions and orderings.
+- **[Required]** An existing repository that returns a `Builder` is not an abstraction layer. You may keep using it, but do not add new methods to it; write them in the Builder.
 - **[Mandatory]** A Builder (and any scopes) must be limited to building queries only for its own table. If queries for related tables are needed, delegate to that table's Builder.
 - **[Required]** Do not define scopes in model classes. Instead, create a dedicated Builder class and define them there.
 - **[Mandatory]** Put query building (conditions, aggregation, ordering, etc.) in a Builder, not in model methods. This applies not only to scopes: do not build queries inside ordinary model methods either. However, a model that already uses scopes may define conditions and orderings on its own table as scopes (see the rule below on defining a condition or an ordering as a method on the Builder).
@@ -95,8 +108,42 @@ public function createdBetween(CarbonInterface $start, CarbonInterface $end): st
 }
 ```
 
-- **[Required]** Builder methods do not take types from other namespaces (enums, etc.) as arguments, so that the Builder does not depend on the features in those namespaces. A Builder method may take only types from its own namespace and from namespaces that the Builder's feature depends on. Code that chooses a condition based on another feature's type belongs in that feature's loading class.
-- **[Required]** Do not create classes that only build queries, other than Builders and repositories. Have one Builder per table. For a condition that spans other tables, the Builder on the depending side (the side that uses the other feature) delegates to the Builder on the side it depends on.
+- **[Required]** Builder methods do not take types from other namespaces (enums, etc.) as arguments, so that the Builder does not depend on the features in those namespaces. A Builder method may take only types from its own namespace and from namespaces that the Builder's feature depends on. Code that chooses a condition based on another feature's type belongs in that feature's loading class. This class chooses and calls Builder methods, executes the query, and returns the data. The condition itself belongs in a Builder method.
+- **[Required]** Do not create classes that only build queries, other than Builders. Have one Builder per table. For a condition that spans other tables, the Builder on the depending side (the side that uses the other feature) delegates to the Builder on the side it depends on.
+- **[Mandatory]** A method that builds a query returns it as a `Builder` (not a materialized `Collection` or `LengthAwarePaginator`). To paginate, the controller calls `paginate()` on the `Builder` it receives. Do not create separate methods for the same query, one that calls `get()` and one that calls `paginate()`. A loading class is not covered by this rule, because it executes the query and returns the data.
+
+  Reason: the two versions differ only in what is called after the query is built; the building is the same. With separate methods, every change to a condition has to be made in both, and one of them gets missed. The reason for paginating in the controller is in "1. Separate I/O from Logic" of [Domain Logic](../DOMAIN_LOGIC.md).
+
+```php
+// Bad: separate methods, one that calls get() and one that calls paginate()
+class HistoryBuilder extends Builder
+{
+    public function getByParams(array $params): Collection
+    {
+        return $this->matching($params)->get();
+    }
+
+    public function paginateByParams(array $params, int $perPage): LengthAwarePaginator
+    {
+        return $this->matching($params)->paginate($perPage);
+    }
+}
+
+// Good: it only builds the query and returns it as a Builder
+class HistoryBuilder extends Builder
+{
+    public function matching(array $params): static
+    {
+        // ...
+    }
+}
+
+// The controller: paginates
+$histories = History::query()->matching($params)->paginate($perPage);
+
+// The connector: uses every row of the same query
+$histories = History::query()->matching($params)->get();
+```
 
 ## 3. Collections
 

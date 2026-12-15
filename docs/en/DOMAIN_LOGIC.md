@@ -21,6 +21,7 @@ When I/O (DB reads and writes, settings, external APIs, files, sending mail, etc
 - **[Required]** If the roles cannot be separated, revise the implementation, not the way the test is written.
 - **[Required]** Business processes (reading, processing, saving) and entities neither choose display labels nor format values into display strings. Return results as values (enums, objects, dates, numbers, etc.), and turn them into strings in the display layer.
 - **[Required]** Every output that shapes data for users or outside parties belongs to the display layer: not only screens but also files such as CSV, emails, and PDFs. Business processes do not know the shape of the output. How roles are split inside the display layer follows the framework-specific guidelines (for Laravel, [View](./laravel/VIEW.md)).
+- **[Required]** Paginate where the request is received, such as in the controller. Do not paginate in business processes or repositories. How many items to show at a time is a matter of the shape of the output.
 
 ```text
 // Bad: one method loads, decides, and saves
