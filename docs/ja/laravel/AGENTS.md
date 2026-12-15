@@ -15,6 +15,7 @@
 - [例外ハンドリング / ロギング](./EXCEPTION_HANDLING.md) — 例外ハンドリングとロギングの基本方針
 - [Eloquent モデル](./ELOQUENT.md) — Eloquent モデルの設計・実装方針
 - [ルーティング](./ROUTING.md) — ルーティングの命名規則・設計・セキュリティ方針
+- [認可](./AUTHORIZATION.md) — Policy による認可の方針
 - [リポジトリ](./REPOSITORY.md) — リポジトリ層の設計方針
 - [サービス](./SERVICE.md) — サービス層の設計方針
 - [ビュー（表示）](./VIEW.md) — フォーマッター、Blade コンポーネント、表示の文言

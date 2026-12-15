@@ -1,6 +1,6 @@
 # Authorization
 
-This document defines guidelines for authorization in Laravel applications.
+This document defines guidelines for authorization in Laravel applications. The rules for testing authorization are in [Authorization Testing](../testing/AUTHORIZATION.md).
 
 ## Basic Policy
 
