@@ -15,6 +15,7 @@ This repository contains the engineering team's documentation standards, review 
 | [Dependencies Guidelines](./DEPENDENCIES_GUIDELINES.md) | Evaluating and selecting third-party packages |
 | [Domain Model (Entities)](./DOMAIN_MODEL.md) | Entity state and lifecycle — state changes only through dedicated methods |
 | [Domain Logic (Load, Process, Save)](./DOMAIN_LOGIC.md) | Separate I/O from logic and control mechanisms from the work they run — logic is unit-tested without I/O |
+| [Repository](./REPOSITORY.md) | The role of a repository (an abstraction layer that keeps business processes from depending on how data is fetched or saved) and when to create one |
 | [Class Design](./CLASS_DESIGN.md) | Class design in general |
 | [Concurrency Control](./CONCURRENCY.md) | Which mechanism (optimistic, row lock, conditional update, unique constraint, exclusive lock) protects data from concurrent work |
 | [Laravel Guidelines](./laravel/AGENTS.md) | Laravel-specific rules — only when the target project uses Laravel |
