@@ -4,7 +4,7 @@
 
 | What to check | Unit test | Feature test |
 | --- | --- | --- |
-| Allowed and denied results for every role and every operation | ○ | |
+| The result (allowed or denied) for every combination of role and operation | ○ | |
 | Branches on conditions other than the role (whether the user is the owner, the state of the target, etc.) | ○ | |
 | A newly added role is sorted into allowed or denied | ○ | |
 | Authorization is not missing from a route | | ○ |
