@@ -95,6 +95,9 @@ public function createdBetween(CarbonInterface $start, CarbonInterface $end): st
 }
 ```
 
+- **[Required]** Builder methods do not take types from other namespaces (enums, etc.) as arguments, so that the Builder does not depend on the features in those namespaces. A Builder method may take only types from its own namespace and from namespaces that the Builder's feature depends on. Code that chooses a condition based on another feature's type belongs in that feature's loading class.
+- **[Required]** Do not create classes that only build queries. Build a combination of conditions that only one feature uses in that feature's loading class, by chaining Builder methods.
+
 ## 3. Collections
 
 - **[Required]** When implementing custom logic that involves multiple models, create a custom collection and implement the logic there. This is limited to logic that can be fully contained within the collection's models (delegation to other service classes is not allowed; delegation to related models or Eloquent collections is acceptable).
