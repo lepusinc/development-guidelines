@@ -195,7 +195,9 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
 
 - **[Mandatory]** Do not write logs in "process" classes (keep them free of side effects).
 - **[Required]** For business occurrences, have the connector dispatch them with `event()`, and record them in an event listener.
-- **[Required]** When the record and the operation do not need to succeed or fail together, dispatch the event outside the transaction (after the commit, or after the rollback). Dispatching it inside the transaction can record a process that was rolled back, or lose the record.
+- **[Conditional]** When the record and the operation do not need to succeed or fail together, decide when a listener runs on the event or the listener, not by where `event()` is called. A record that a listener saves inside the transaction, through the same database connection as the data, is committed or rolled back with the operation, so it needs no special timing.
+  - Make a listener with side effects outside the database (mail, an external API, a file log, etc.) implement `ShouldHandleEventsAfterCommit`. It runs after the commit, and does not run when the transaction is rolled back. When every listener of the event must wait for the commit, make the event implement `ShouldDispatchAfterCommit`. Both need Laravel 10.30 or later. On earlier versions, give the listener `public $afterCommit = true;`.
+  - Have the connector dispatch the record of a rejected or failed operation after the rollback (after leaving the transaction). A record written inside the transaction that is rolled back is rolled back with it.
 - **[Required]** When the record and the operation must succeed or fail together (consistency of a process, in "2. Separate Control Mechanisms from the Work They Run" of [Domain Logic](../DOMAIN_LOGIC.md)), nest the transactions.
   - The inner transaction holds only the data operation (row locks, state changes, saving).
   - The outer transaction encloses the inner transaction and the dispatch of the event. Dispatch the event after leaving the inner transaction.
@@ -213,7 +215,7 @@ Treat logs in two kinds: business occurrences (an operation was rejected, a reco
 Log::info('The operation was rejected.', ['year' => $year, 'reason' => $reason]);
 return new Rejection($reason);
 
-// ✅ Correct: the connector dispatches an event, and a listener records it (dispatched outside the transaction)
+// ✅ Correct: the connector dispatches an event, and a listener records it (a record of a rejection, dispatched after leaving the transaction)
 event(new OperationRejected($year, $reason));
 return new Rejection($reason);
 
