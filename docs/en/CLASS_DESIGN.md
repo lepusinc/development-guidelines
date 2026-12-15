@@ -25,3 +25,5 @@ public function recalculate(): static
 
 $closing->recalculate()->save();
 ```
+
+- **[Recommended]** Put in the result value that a method returns only what is known inside that method (the reason, the thing that blocks it, etc.). Do not put in the input the caller passed (the target year, an ID, etc.). The caller uses the values it already has.
