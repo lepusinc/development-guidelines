@@ -19,7 +19,7 @@ This document defines guidelines for exception handling and logging in Laravel a
 - **[Mandatory]** Handle a feature's outcomes as follows.
   - Expected outcomes that the screen must show (a conflict, a precondition not met, etc.): the service returns the outcome as a value, and the controller branches on it ("Pattern 2" below). Do not throw an exception for the Handler to convert.
   - Unexpected exceptions: leave them to the default handling (a 500 response and an `ERROR` log). Do not change their status code or log level.
-- **[Required]** When an exception thrown by a service is handled in order to change the control flow (the response) in the controller, put the code that catches the exception and turns it into a value in a higher-level class, separate from the class of the main work that throws it. The class of the main work does not catch that exception itself. The controller branches on the value that the higher-level class makes.
+- **[Required]** When an exception thrown by a service is handled in order to change the control flow (the response) in the controller, put the code that catches the exception and turns it into a value in a higher-level class, separate from the class of the main work that throws it. The class of the main work does not catch that exception itself. The controller branches on the value that the higher-level class makes. Catching the exception this way falls under "Returning `false` or a fallback value for expected exceptions" above. It does not swallow the exception, because the exception is turned into a value and returned to the caller.
 
   Exceptions that are not caught anywhere and are left to the default handling (the Handler's 500 response) are not covered by this rule.
 
