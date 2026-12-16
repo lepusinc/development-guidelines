@@ -6,11 +6,13 @@ This document defines guidelines for creating migration files in Laravel applica
 
 - **[Mandatory]** Always implement `down()` that fully rolls back the changes made in `up()`. Write `down()` to be symmetric with `up()`.
 - **[Mandatory]** When dropping columns or tables, include the corresponding model and relation changes in the same PR.
-- **[Mandatory]** When adding a NOT NULL column to an existing table, use staged migrations to avoid mixing DDL and DML: (1) add the column as nullable or with a `DEFAULT` value; (2) backfill existing rows in a separate step without mixing DDL — use a dedicated DML-only migration file for small datasets, or a Seeder/batch job for large datasets; (3) change the column to NOT NULL or drop the default in a final migration.
+- **[Mandatory]** Write only schema changes (DDL) in migration files. Do not write data changes (DML: inserts, updates, deletes) in them. This includes a one-time backfill tied to a schema change, and a dedicated DML-only migration file. Migrations run once in every environment, all pending ones together. A data change written there cannot have its target rows or its result checked before and after it runs, and cannot be resumed from the middle when it fails. Change data by the following means instead.
+  - Correcting, migrating, or backfilling existing data: use SQL run separately from migrations, or a dedicated command or program (e.g., an Artisan command).
+  - Repeatable reference data: use Seeders.
+- **[Mandatory]** When adding a NOT NULL column to an existing table whose existing rows need a value per row, stage the change: (1) in a migration, add the column as nullable or with a `DEFAULT` value; (2) fill the existing rows (backfill) outside migration files, with SQL run separately or a dedicated command or program (see the rule above); (3) in a later migration, change the column to NOT NULL or drop the default. Release (3) after (2) has finished in every environment. `migrate` runs all pending migrations together, so (1) and (3) cannot go in the same release.
 - **[Mandatory]** Changes that affect backward compatibility, such as adding or removing `nullable()`, should be split into staged migrations considering the deployment order.
 - **[Mandatory]** Never edit a migration file that has already been executed in production. Create a new migration file if changes are needed.
 - **[Mandatory]** Set `default(false)` / `default(0)` on permission and status flag columns such as `is_admin` and `is_active`. Designing with no permissions by default prevents unintended privilege escalation.
-- **[Required]** Do not mix DDL (schema changes) and DML (inserts, updates, deletes) in the same migration file. For repeatable reference data, use Seeders. For one-time backfills tied to a schema change, a dedicated DML-only migration file is acceptable (see the NOT NULL column rule above).
 - **[Required]** Use `dateTime()` instead of `timestamp()` for date/time columns. `timestamp()` in MySQL causes UTC conversion issues and the year-2038 problem, while `dateTime()` is safely mapped to the appropriate type for each DB by Laravel's schema builder.
 
 ## 2. Performance
