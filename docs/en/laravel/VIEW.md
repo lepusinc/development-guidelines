@@ -23,7 +23,7 @@ When a value is turned into a display string in many places, the same value is s
 
 ## 2. Display Text
 
-- **[Required]** Do not put display text in models, in values (enums, etc.), in services that do business logic, or in helpers. Express outcomes and reasons as values (an enum, an object, etc., including the data the text needs), and choose the text in the view layer (a formatter, a Blade component, a template) or in the controller. A service returns values (a date, an amount), not formatted strings.
+- **[Required]** Do not put display text in models, in values (enums, etc.), in services that do business logic, or in helpers. Express outcomes and reasons as values (an enum, an object, etc., including the data the text needs that the caller does not have), and choose the text in the view layer (a formatter, a Blade component, a template) or in the controller. A service returns values (a date, an amount), not formatted strings.
 - **[Required]** Put display text and labels (field names, etc.) in lang files, one place for each text. Forms, templates, and events read them from there. Do not write the same label in several places.
 
 ```php
