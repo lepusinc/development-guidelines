@@ -57,6 +57,10 @@
   - [例外ハンドリング / ロギング](docs/ja/laravel/EXCEPTION_HANDLING.md)
   - [Eloquent モデル](docs/ja/laravel/ELOQUENT.md)
   - [ルーティング](docs/ja/laravel/ROUTING.md)
+  - [認可](docs/ja/laravel/AUTHORIZATION.md)
+  - [サービス](docs/ja/laravel/SERVICE.md)
+  - [ビュー（表示）](docs/ja/laravel/VIEW.md)
+  - [パッケージの開発](docs/ja/laravel/PACKAGE.md)
 
 ---
 
