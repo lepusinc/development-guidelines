@@ -35,3 +35,26 @@ $this->label = $isRead ? 'Read' : 'Unread';              // Blade component
 return $document->read_at;                               // service: returns a date
 $this->label = $this->readStateFormatter->format($isRead); // the formatter reads the text from the lang file
 ```
+
+## 3. Passing Values to Scripts
+
+How to split frontend scripts into logic and the DOM, and what to pass from the server, is in [Frontend Script](../FRONTEND_SCRIPT.md). This section covers how to pass the values from Blade.
+
+- **[Required]** Do not write logic (calculations, input checks, state decisions) in a script inside a Blade template or component (including `@push('scripts')` and `@section('script')` blocks). Put it in a JavaScript module built by the project's bundler (Vite or Laravel Mix), and load it with `@vite` or `mix()`. A short startup that only connects events to functions exported by a module may stay in Blade.
+- **[Required]** Do not write Blade output inside JavaScript code (`const max = {{ $max }};`, `if ({{ $isAdmin ? 'true' : 'false' }})`, etc.). Pass the values as data attributes or JSON instead.
+- **[Required]** Output data attributes with `{{ }}`, which escapes the value for HTML. Do not use `{!! !!}` for values passed to scripts.
+- **[Required]** Output JSON with `@json` (or `Js::from`) inside a `<script type="application/json">` element. These escape `<`, `>`, `&`, and quotes, so a value that contains `</script>` cannot end the element. Do not build JSON by joining strings, and do not output `json_encode()` with `{!! !!}`.
+- **[Required]** Prepare the values to pass (lists, totals the server calculated, limits, etc.) in the controller or a Blade component class, not in `@php` blocks in the template.
+
+```blade
+{{-- ❌ Wrong: server values written into the script, and the logic is in the template --}}
+<script>
+    const max = {{ $fund->max_units }};
+    $('.priority-unit').on('input', function () { /* check and calculate here */ });
+</script>
+
+{{-- ✅ Correct: values as data attributes and JSON; the logic is in a module --}}
+<input class="priority-unit" data-applied-units="{{ $investor->applied_units }}">
+<script type="application/json" id="lottery-data">@json(['maxUnits' => $fund->max_units])</script>
+@vite('resources/js/lottery-page.js')
+```

@@ -35,3 +35,26 @@ $this->label = $isRead ? '既読' : '未読';                 // Blade コンポ
 return $document->read_at;                               // サービス：日付を返す
 $this->label = $this->readStateFormatter->format($isRead); // フォーマッターが lang ファイルから文言を読む
 ```
+
+## 3. スクリプトに値を渡す
+
+フロントエンドのスクリプトをロジックと DOM に分ける方法と、サーバーから何を渡すかは、[フロントエンドのスクリプト](../FRONTEND_SCRIPT.md) にある。この章では、Blade から値を渡す方法を定める。
+
+- **[要修正]** Blade のテンプレートやコンポーネントの中のスクリプト（`@push('scripts')`、`@section('script')` のブロックを含む）に、ロジック（計算、入力のチェック、状態の判定）を書かない。プロジェクトのバンドラー（Vite または Laravel Mix）がビルドする JavaScript のモジュールに置き、`@vite` か `mix()` で読み込む。モジュールが export する関数をイベントにつなぐだけの短い起動の処理は、Blade に書いてよい。
+- **[要修正]** JavaScript のコードの中に、Blade の出力を書かない（`const max = {{ $max }};`、`if ({{ $isAdmin ? 'true' : 'false' }})` など）。値はデータ属性か JSON で渡す。
+- **[要修正]** データ属性は、HTML 向けにエスケープする `{{ }}` で出力する。スクリプトに渡す値に `{!! !!}` を使わない。
+- **[要修正]** JSON は、`<script type="application/json">` 要素の中に、`@json`（または `Js::from`）で出力する。これらは `<`、`>`、`&`、引用符をエスケープするため、値に `</script>` が含まれても要素が終わらない。文字列をつないで JSON を作らない。`json_encode()` を `{!! !!}` で出力しない。
+- **[要修正]** 渡す値（一覧、サーバーが計算した合計、上限など）は、テンプレートの `@php` ブロックではなく、コントローラーか Blade コンポーネントのクラスで用意する。
+
+```blade
+{{-- ❌ 誤った実装：サーバーの値をスクリプトに書き込み、ロジックがテンプレートにある --}}
+<script>
+    const max = {{ $fund->max_units }};
+    $('.priority-unit').on('input', function () { /* ここでチェックと計算をしている */ });
+</script>
+
+{{-- ✅ 正しい実装：値はデータ属性と JSON で渡し、ロジックはモジュールに置く --}}
+<input class="priority-unit" data-applied-units="{{ $investor->applied_units }}">
+<script type="application/json" id="lottery-data">@json(['maxUnits' => $fund->max_units])</script>
+@vite('resources/js/lottery-page.js')
+```

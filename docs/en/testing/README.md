@@ -8,8 +8,19 @@ Our projects primarily write the following types of tests.
 
 - [Unit Test](./UNIT_TEST.md)
 - [Feature Test](./FEATURE_TEST.md)
+- [E2E Test](./E2E_TEST.md)
 
 See the linked documents above for detailed guidelines on each test type.
+
+## Which Test Checks What
+
+- **[Required]** Check each expected result in the lowest layer that can check it, and do not check the same expected result again in another layer. Lower layers run faster, give stable results, and make it easier to find the cause of a failure.
+
+| Test | What it checks | Runs in |
+| --- | --- | --- |
+| [Unit Test](./UNIT_TEST.md) | Calculations, conversions, checks, and decisions of one class or function, on the server and in frontend scripts | The pull request's CI |
+| [Feature Test](./FEATURE_TEST.md) | The application's behavior from its entry point (HTTP request, command, job) to the DB and other side effects, including authorization | The pull request's CI |
+| [E2E Test](./E2E_TEST.md) | What only a browser shows, and the frontend and the server working together | A deployed environment, after deploying |
 
 ## Test Data
 

@@ -29,4 +29,9 @@ For the division of responsibility, see [Authorization Testing](./AUTHORIZATION.
   - For an operation whose conditions differ by role, choose an allowed request for each set of conditions.
 - **[Required]** When the authentication response is the same as an authorization rejection (both are 403, etc.), also check that authentication is applied to the route, because the response alone does not show that authentication is missing.
 
+## What Feature Tests Do Not Check
+
+- **[Required]** Do not treat a test that searches the response HTML for fragments of a script (function names, conditions, event names, etc.) as a check of the script's behavior. Such a test does not run the script: it passes when the script is broken and fails when the script is only rewritten. Check the script's logic with [JavaScript unit tests](./UNIT_TEST.md#frontend-script-tests), and the browser and the server working together with [E2E tests](./E2E_TEST.md).
+- What the server outputs for the script (the values of data attributes and JSON) is the server's behavior. It may be checked in feature tests.
+
 (Other feature test guidelines will be described here.)

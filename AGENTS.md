@@ -31,7 +31,7 @@ Each directory level has its own `AGENTS.md` that scopes the rules below it:
 - Root `AGENTS.md` → repository-wide agent instructions (repo purpose, bilingual rule, conventions, CI) plus language switcher links to the trees below.
 - `docs/en/AGENTS.md` (and `ja`) → document index, AI agent task delegation & accuracy practices, patterns & conventions, severity labels.
 - `docs/en/laravel/AGENTS.md` (and `ja`) → **Laravel-specific rules that take precedence over the general `docs/en/` rules when the target project uses Laravel.** Ignore the `laravel/` directory entirely for non-Laravel projects.
-- `docs/en/testing/AGENTS.md` (and `ja`) → testing rules (unit test / feature test scope, test data policy), applicable regardless of framework.
+- `docs/en/testing/AGENTS.md` (and `ja`) → testing rules (unit / feature / E2E test scope, test data policy), applicable regardless of framework.
 
 Read the relevant `AGENTS.md` before editing files in a subtree — it defines the conventions for that subtree.
 

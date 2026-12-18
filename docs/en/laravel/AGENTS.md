@@ -17,5 +17,5 @@ If these guidelines conflict with the general guidelines (directly under `docs/e
 - [Routing](./ROUTING.md) — Naming conventions, design, and security guidelines for routing
 - [Authorization](./AUTHORIZATION.md) — Policy-based authorization guidelines
 - [Service](./SERVICE.md) — Design guidelines for the service layer
-- [View (Display)](./VIEW.md) — Formatters, Blade components, and display text
+- [View (Display)](./VIEW.md) — Formatters, Blade components, display text, and passing values to scripts
 - [Package Development](./PACKAGE.md) — Guidelines for packages developed with Orchestra Testbench

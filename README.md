@@ -35,6 +35,7 @@ It defines our principles for code review, pull requests, testing, and collabora
 - [Repository](docs/en/REPOSITORY.md)
 - [Class Design](docs/en/CLASS_DESIGN.md)
 - [Concurrency Control](docs/en/CONCURRENCY.md)
+- [Frontend Script](docs/en/FRONTEND_SCRIPT.md)
 
 ### Pull request templates
 
@@ -47,6 +48,7 @@ Pull request templates are maintained in lepusinc/.github to ensure consistency 
 - [Testing Guidelines](docs/en/testing/README.md)
   - [Unit Test](docs/en/testing/UNIT_TEST.md)
   - [Feature Test](docs/en/testing/FEATURE_TEST.md)
+  - [E2E Test](docs/en/testing/E2E_TEST.md)
   - [Validation Testing](docs/en/testing/VALIDATION.md)
   - [Authorization Testing](docs/en/testing/AUTHORIZATION.md)
 

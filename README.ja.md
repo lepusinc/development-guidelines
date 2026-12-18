@@ -35,6 +35,7 @@
 - [リポジトリ](docs/ja/REPOSITORY.md)
 - [クラスの設計](docs/ja/CLASS_DESIGN.md)
 - [排他制御](docs/ja/CONCURRENCY.md)
+- [フロントエンドのスクリプト](docs/ja/FRONTEND_SCRIPT.md)
 
 ### プルリクエストテンプレート
 
@@ -47,6 +48,7 @@
 - [テストコードガイドライン](docs/ja/testing/README.md)
   - [ユニットテスト](docs/ja/testing/UNIT_TEST.md)
   - [フィーチャーテスト](docs/ja/testing/FEATURE_TEST.md)
+  - [E2E テスト](docs/ja/testing/E2E_TEST.md)
   - [バリデーションのテスト](docs/ja/testing/VALIDATION.md)
   - [認可のテスト](docs/ja/testing/AUTHORIZATION.md)
 

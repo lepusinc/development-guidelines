@@ -21,6 +21,16 @@ For the division of responsibility, see [Authorization Testing](./AUTHORIZATION.
 - **[Required]** Check a decision by calling it through the entry point the application actually uses (in Laravel, `$user->can()` or `Gate`). Calling the method directly skips the preliminary check (in Laravel, `before()`) and can give a different result from the real one.
 - **[Required]** Take the roles from the application's definition (an enum, etc.). Make the test fail when a role is added but not sorted into allowed or denied.
 
+## Frontend Script Tests
+
+How to split frontend scripts so that they can be tested is in [Frontend Script](../FRONTEND_SCRIPT.md).
+
+- **[Required]** Unit-test the logic of frontend scripts (calculations, input checks, state decisions) with a JavaScript test runner, and run the tests in the pull request's CI. Cover the branches and boundary values here, not in E2E tests.
+- **[Recommended]** When adding a JavaScript test runner to a project, use Vitest. A project that already uses Jest may keep it.
+- **[Required]** Call the logic directly, with plain values as arguments. Do not build a DOM to test the logic.
+- **[Required]** Check the DOM side (reading values from the DOM and reflecting the result) with a DOM implementation for tests such as jsdom: build the minimum HTML the function needs, call the function, and check the DOM after it (the text shown, whether a button is disabled, etc.). Do not repeat the logic's branches here; check that each kind of result is reflected.
+- **[Required]** Replace what jsdom cannot run or what goes outside the page (confirmation dialogs such as `window.confirm`, `fetch`, the current time) with stubs, and check what was passed to them.
+
 ## Format & Parsing Tests
 
 - **[Recommended]** When testing formats such as CSV or API responses, prepare a Fixture and assert that the output matches it.
