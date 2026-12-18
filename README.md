@@ -57,6 +57,10 @@ Pull request templates are maintained in lepusinc/.github to ensure consistency 
   - [Exception Handling / Logging](docs/en/laravel/EXCEPTION_HANDLING.md)
   - [Eloquent Model](docs/en/laravel/ELOQUENT.md)
   - [Routing](docs/en/laravel/ROUTING.md)
+  - [Authorization](docs/en/laravel/AUTHORIZATION.md)
+  - [Service](docs/en/laravel/SERVICE.md)
+  - [View (Display)](docs/en/laravel/VIEW.md)
+  - [Package Development](docs/en/laravel/PACKAGE.md)
 
 ---
 
