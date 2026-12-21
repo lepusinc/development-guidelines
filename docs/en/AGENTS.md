@@ -18,6 +18,7 @@ This repository contains the engineering team's documentation standards, review 
 | [Repository](./REPOSITORY.md) | The role of a repository (an abstraction layer that keeps business processes from depending on how data is fetched or saved) and when to create one |
 | [Class Design](./CLASS_DESIGN.md) | Class design in general |
 | [Concurrency Control](./CONCURRENCY.md) | Which mechanism (optimistic, row lock, conditional update, unique constraint, exclusive lock) protects data from concurrent work |
+| [Transactions](./TRANSACTION.md) | Where to open a transaction, what the work inside it must not know, exceptions and retries inside a transaction |
 | [Laravel Guidelines](./laravel/AGENTS.md) | Laravel-specific rules — only when the target project uses Laravel |
 | [Testing Guidelines](./testing/AGENTS.md) | Unit/feature test scope, division of responsibility for validation testing and authorization testing |
 

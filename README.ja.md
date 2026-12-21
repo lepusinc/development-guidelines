@@ -35,6 +35,7 @@
 - [リポジトリ](docs/ja/REPOSITORY.md)
 - [クラスの設計](docs/ja/CLASS_DESIGN.md)
 - [排他制御](docs/ja/CONCURRENCY.md)
+- [トランザクション](docs/ja/TRANSACTION.md)
 
 ### プルリクエストテンプレート
 

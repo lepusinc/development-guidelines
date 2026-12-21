@@ -23,4 +23,10 @@ Choose the mechanism by what you need to protect.
 - **[Required]** When locking several things, take the locks in the same order in every process (to prevent deadlocks).
 - **[Required]** Decide what happens when a lock cannot be taken (how long to wait, or stop at once), and make the reason visible to the user.
 - **[Recommended]** Hold a lock for a short time. Do not wait for a response from an external API, etc., while holding it.
+- **[Mandatory]** The work done while holding a lock does not know that the data is locked. It does not take that into account, and does not assume it. For example, it does not:
+  - check whether the data is locked (including checking it indirectly, e.g., by whether a relation was loaded)
+  - branch on whether a lock is held
+  - require, in its arguments or comments, that locked data is passed
+
+  The side that takes the lock guarantees that the work uses the locked data, because whether data is locked is a matter of how it is called, not of the data's state. Decisions on the data's state (deleted, finalized, etc.) may be made in the work.
 - Separating the lock from the work done while holding it, and using general-purpose mechanisms for the lock itself, are in [Domain Logic](./DOMAIN_LOGIC.md), "2. Separate Control Mechanisms from the Work They Run".
