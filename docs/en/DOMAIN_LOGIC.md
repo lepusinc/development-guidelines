@@ -49,7 +49,7 @@ Loops, asynchronous processing, transactions, locks, file operations, caches, an
   - When the remaining items no longer need to be processed (a limit was reached, etc.), that method returns "stop here" together with the result. The loop side only stops when it sees it (it does not keep reading the rest). The decision whether to stop lives in that method.
 - **[Required]** Make each method take the unit it processes as one argument: one item for per-item work, and the collection for the loop over it. Do not take things at different levels side by side (for example, a collection of parents and a collection of their children as separate arguments), because the reader cannot tell which unit the method works on. To pass the children with their parent, put them in the parent (for example, as its loaded relation).
 - **[Required]** Asynchronous processing: separate receiving, retrying, and failure handling of queues and jobs from the actual work.
-- **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it.
+- **[Required]** Transactions: separate beginning, committing, and rolling back a transaction from the work done inside it. Where to open a transaction and the other rules are in [Transactions](./TRANSACTION.md).
 - **[Required]** Locks: separate taking and releasing a lock from the work done while holding it.
 - **[Required]** File operations: separate opening and closing files and cleaning up temporary files from the work that writes or reads their contents.
 - **[Required]** Caches: separate reading and writing the cache and its expiry from the work that builds the value.

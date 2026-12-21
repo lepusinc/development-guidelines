@@ -35,6 +35,7 @@ It defines our principles for code review, pull requests, testing, and collabora
 - [Repository](docs/en/REPOSITORY.md)
 - [Class Design](docs/en/CLASS_DESIGN.md)
 - [Concurrency Control](docs/en/CONCURRENCY.md)
+- [Transactions](docs/en/TRANSACTION.md)
 
 ### Pull request templates
 

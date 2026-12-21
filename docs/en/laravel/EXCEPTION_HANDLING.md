@@ -9,7 +9,7 @@ This document defines guidelines for exception handling and logging in Laravel a
 - The following uses of exception catching are permitted:
   - Rolling back transactions (only in existing code that writes `DB::beginTransaction()` by hand; new code uses `DB::transaction()`, see "Transactions" in [Service](./SERVICE.md))
   - Closing files or resources
-  - Returning `false` or a fallback value for expected exceptions (business logic branching), outside the callback of `DB::transaction()` (see "Transactions" in [Service](./SERVICE.md))
+  - Returning `false` or a fallback value for expected exceptions (business logic branching), outside the callback of `DB::transaction()` (see "3. Exceptions" in [Transactions](../TRANSACTION.md))
   - Re-throwing with a user-facing message (see "Controller Exception Handling Patterns" below)
 - **[Mandatory]** It is absolutely not permitted to catch and swallow exceptions solely for the purpose of changing UX. When the response must change depending on the outcome, express the outcome as a return value (see "Pattern 2" below).
 - **[Mandatory]** Keep the Handler limited to generic exceptions: framework and HTTP exceptions (404, 419, 401/403, 422, etc.) and exception types shared across the whole application (such as the user-facing exception in "Pattern 1" below). Do not add branches for a feature's own exceptions to the Handler (`renderable()`, `$dontReport`, `instanceof` checks in `render()`, etc.).
